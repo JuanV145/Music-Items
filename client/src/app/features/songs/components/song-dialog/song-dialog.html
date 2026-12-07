@@ -47,9 +47,11 @@
                             Cargar
                         </button>
 
-                        <button type="button" class="btn btn-ghost" (click)="deleteSong(song)">
-                            Eliminar
-                        </button>
+                        @if (auth.isBandleader()) {
+                            <button type="button" class="btn btn-ghost" (click)="deleteSong(song)">
+                                Eliminar
+                            </button>
+                        }
                     </div>
 
                 </div>

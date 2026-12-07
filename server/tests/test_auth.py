@@ -106,9 +106,10 @@ def test_admin_can_log_in_and_registration_is_disabled(monkeypatch):
         )
 
         assert login_response.status_code == 200
+        assert login_response.json()["role"] == "bandleader"
         assert song_response.status_code == 200
         assert song_response.json()["title"] == "Test song"
-        assert previous_user_response.status_code == 401
+        assert previous_user_response.status_code == 200
         assert login_response.json()["token_type"] == "bearer"
         assert login_response.json()["access_token"]
         assert registration_response.status_code == 404

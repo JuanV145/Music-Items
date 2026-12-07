@@ -16,7 +16,8 @@ from models import DawProject, DawTrack, Song
 from routers.daw import UPLOAD_DIR, router as daw_router
 from routers.songs import router as songs_router
 from routers.auth import router as auth_router
-from migrations import migrate_daw_schema
+from routers.bands import router as bands_router, seed_default_band
+from migrations import migrate_band_schema, migrate_daw_schema, migrate_user_schema
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -33,13 +34,25 @@ if not admin_password:
 Base.metadata.create_all(bind=engine)
 
 with SessionLocal() as db:
+    migrate_user_schema(engine)
     auth.provision_admin(
         db,
         username=os.getenv("ADMIN_USERNAME", "ADMIN"),
         password=admin_password,
         email=os.getenv("ADMIN_EMAIL", "admin@example.test"),
     )
+    user_password = os.getenv("USER_PASSWORD", "").strip()
+    if user_password:
+        auth.provision_user(
+            db,
+            username=os.getenv("USER_USERNAME", "USER"),
+            password=user_password,
+            email=os.getenv("USER_EMAIL", "user@example.test"),
+            role="user",
+        )
     migrate_daw_schema(engine, legacy_owner_id=auth.get_user(db, os.getenv("ADMIN_USERNAME", "ADMIN")).id)
+    migrate_band_schema(engine)
+    seed_default_band(db)
 
 app = FastAPI()
 
@@ -80,6 +93,7 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.include_router(auth_router)
 app.include_router(songs_router)
 app.include_router(daw_router)
+app.include_router(bands_router)
 
 
 @app.get("/")

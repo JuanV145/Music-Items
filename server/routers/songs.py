@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from dependencies import get_db, get_current_user
+from dependencies import get_db, get_current_user, require_bandleader
 from models import Song, User
 from schemas.songs import SongCreate, SongResponse, SongUpdate
 
@@ -11,7 +11,7 @@ router = APIRouter()
 
 
 @router.post("/api/songs/", response_model=SongResponse)
-def create_song(song: SongCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def create_song(song: SongCreate, db: Session = Depends(get_db), current_user: User = Depends(require_bandleader)):
     db_song = Song(**song.model_dump())
     db.add(db_song)
     db.commit()
@@ -34,7 +34,7 @@ def read_song(song_id: int, db: Session = Depends(get_db), current_user: User = 
 
 
 @router.put("/api/songs/{song_id}", response_model=SongResponse)
-def update_song(song_id: int, song: SongUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def update_song(song_id: int, song: SongUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_bandleader)):
     db_song = db.query(Song).filter(Song.id == song_id).first()
     if db_song is None:
         raise HTTPException(status_code=404, detail="Song not found")
@@ -49,7 +49,7 @@ def update_song(song_id: int, song: SongUpdate, db: Session = Depends(get_db), c
 
 
 @router.delete("/api/songs/{song_id}")
-def delete_song(song_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_song(song_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_bandleader)):
     song = db.query(Song).filter(Song.id == song_id).first()
     if song is None:
         raise HTTPException(status_code=404, detail="Song not found")

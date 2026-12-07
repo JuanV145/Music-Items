@@ -1,7 +1,37 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Float, Boolean
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    Text,
+    Time,
+    UniqueConstraint,
+)
 from sqlalchemy.sql import func
 from database import Base
 from sqlalchemy.orm import relationship
+
+
+band_musician_instruments = Table(
+    "band_musician_instruments",
+    Base.metadata,
+    Column("musician_id", Integer, ForeignKey("band_musicians.id"), primary_key=True),
+    Column("instrument_id", Integer, ForeignKey("band_instruments.id"), primary_key=True),
+)
+
+
+band_event_instruments = Table(
+    "band_event_instruments",
+    Base.metadata,
+    Column("event_id", Integer, ForeignKey("band_events.id"), primary_key=True),
+    Column("instrument_id", Integer, ForeignKey("band_instruments.id"), primary_key=True),
+)
+
 
 class Song(Base):
     __tablename__ = "songs"
@@ -112,6 +142,7 @@ class User(Base):
     username = Column(String(150), unique=True, index=True, nullable=False)
     email = Column(String(255), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
+    role = Column(String(32), nullable=False, default="bandleader", server_default="bandleader")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -122,7 +153,156 @@ class User(Base):
             "id": self.id,
             "username": self.username,
             "email": self.email,
+            "role": self.role or "bandleader",
             "is_active": self.is_active,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class BandInstrument(Base):
+    __tablename__ = "band_instruments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(80), unique=True, nullable=False)
+    sort_order = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    musicians = relationship(
+        "BandMusician",
+        secondary=band_musician_instruments,
+        back_populates="instruments",
+    )
+    events = relationship(
+        "BandEvent",
+        secondary=band_event_instruments,
+        back_populates="instruments",
+    )
+    assignments = relationship(
+        "BandEventAssignment",
+        back_populates="instrument",
+        cascade="all, delete-orphan",
+    )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "sort_order": self.sort_order,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class BandMusician(Base):
+    __tablename__ = "band_musicians"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(150), nullable=False)
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    instruments = relationship(
+        "BandInstrument",
+        secondary=band_musician_instruments,
+        back_populates="musicians",
+        order_by="BandInstrument.sort_order",
+    )
+    assignments = relationship(
+        "BandEventAssignment",
+        back_populates="musician",
+        cascade="all, delete-orphan",
+    )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "email": self.email,
+            "instruments": [
+                instrument.to_dict()
+                for instrument in sorted(self.instruments, key=lambda item: (item.sort_order, item.id))
+            ],
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class BandEvent(Base):
+    __tablename__ = "band_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(200), nullable=False)
+    event_date = Column(Date, nullable=False)
+    event_time = Column(Time, nullable=False)
+    last_notified_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    instruments = relationship(
+        "BandInstrument",
+        secondary=band_event_instruments,
+        back_populates="events",
+        order_by="BandInstrument.sort_order",
+    )
+    assignments = relationship(
+        "BandEventAssignment",
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "event_date": self.event_date.isoformat() if self.event_date else None,
+            "event_time": self.event_time.strftime("%H:%M:%S") if self.event_time else None,
+            "last_notified_at": self.last_notified_at.isoformat() if self.last_notified_at else None,
+            "instruments": [
+                instrument.to_dict()
+                for instrument in sorted(self.instruments, key=lambda item: (item.sort_order, item.id))
+            ],
+            "assignments": [
+                assignment.to_dict()
+                for assignment in sorted(
+                    self.assignments,
+                    key=lambda item: (item.instrument.sort_order, item.instrument.id),
+                )
+            ],
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class BandEventAssignment(Base):
+    __tablename__ = "band_event_assignments"
+    __table_args__ = (
+        UniqueConstraint("event_id", "instrument_id", name="uq_band_event_instrument"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(Integer, ForeignKey("band_events.id"), nullable=False, index=True)
+    instrument_id = Column(Integer, ForeignKey("band_instruments.id"), nullable=False, index=True)
+    musician_id = Column(Integer, ForeignKey("band_musicians.id"), nullable=False, index=True)
+    notified_at = Column(DateTime(timezone=True), nullable=True)
+    rsvp_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    rsvp_responded_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    event = relationship("BandEvent", back_populates="assignments")
+    instrument = relationship("BandInstrument", back_populates="assignments")
+    musician = relationship("BandMusician", back_populates="assignments")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "event_id": self.event_id,
+            "instrument": self.instrument.to_dict() if self.instrument else None,
+            "musician": self.musician.to_dict() if self.musician else None,
+            "notified_at": self.notified_at.isoformat() if self.notified_at else None,
+            "rsvp_status": self.rsvp_status or "pending",
+            "rsvp_responded_at": self.rsvp_responded_at.isoformat() if self.rsvp_responded_at else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

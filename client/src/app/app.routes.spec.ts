@@ -10,7 +10,7 @@ describe('app routes', () => {
   });
 
   it('lazy-loads feature pages instead of importing them into the initial bundle', () => {
-    for (const path of ['', 'visualizador', 'modificar', 'metronomo']) {
+    for (const path of ['', 'visualizador', 'modificar', 'metronomo', 'bandas']) {
       const route = routes.find(candidate => candidate.path === path);
       expect(route?.loadComponent, `${path || 'home'} should be lazy-loaded`).toBeDefined();
       expect(route?.component).toBeUndefined();
@@ -19,7 +19,7 @@ describe('app routes', () => {
 
   it('keeps login public and protects the song and DAW pages', () => {
     const loginRoute = routes.find(route => route.path === 'login');
-    const protectedPaths = ['', 'visualizador', 'modificar', 'metronomo', 'daw'];
+    const protectedPaths = ['', 'visualizador', 'modificar', 'metronomo', 'daw', 'bandas'];
 
     expect(loginRoute).toBeDefined();
     expect(loginRoute?.canActivate).toBeUndefined();

@@ -63,6 +63,14 @@ const ITEMS: PaletteItem[] = [
     path: '/daw',
   },
   {
+    id: 'bandas',
+    index: '06',
+    label: 'Gestión de Bandas',
+    hint: 'Músicos · fechas',
+    keywords: 'bandas grupos musicales musicos instrumentos fechas eventos convocatorias correo',
+    path: '/bandas',
+  },
+  {
     id: 'logout',
     index: '••',
     label: 'Cerrar sesión',

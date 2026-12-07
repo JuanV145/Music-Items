@@ -2,11 +2,13 @@ import {
     Component,
     ChangeDetectorRef,
     EventEmitter,
+    inject,
     Output,
     OnInit
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
+import { AuthService } from '../../../../core/auth/auth.service';
 import { SongService } from '../../services/song.service';
 import { StatusService } from '../../services/status.service';
 import { Song } from '../../models/song.model';
@@ -22,6 +24,8 @@ export class SongDialogComponent implements OnInit {
 
     @Output() songSelected = new EventEmitter<Song>();
     @Output() closed = new EventEmitter<void>();
+
+    readonly auth = inject(AuthService);
 
     songs: Song[] = [];
     loading = false;

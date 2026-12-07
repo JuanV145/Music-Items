@@ -1,17 +1,18 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { AuthService } from '../../core/auth/auth.service';
 import { CommandPaletteService } from '../command-palette/command-palette.service';
 
-type RailIcon = 'home' | 'play' | 'edit' | 'tempo' | 'daw';
+type RailIcon = 'home' | 'play' | 'edit' | 'tempo' | 'daw' | 'bands';
 
 interface RailItem {
   label: string;
   short: string;
   path: string;
   icon: RailIcon;
+  bandleaderOnly?: boolean;
 }
 
 @Component({
@@ -30,10 +31,15 @@ export class MenuComponent {
   readonly items: RailItem[] = [
     { label: 'Inicio', short: 'Inicio', path: '/', icon: 'home' },
     { label: 'Visualizador de canciones', short: 'Canciones', path: '/visualizador', icon: 'play' },
-    { label: 'Modificar canciones', short: 'Editor', path: '/modificar', icon: 'edit' },
+    { label: 'Modificar canciones', short: 'Editor', path: '/modificar', icon: 'edit', bandleaderOnly: true },
     { label: 'Metrónomo', short: 'Tempo', path: '/metronomo', icon: 'tempo' },
     { label: 'Estudio · DAW', short: 'Estudio', path: '/daw', icon: 'daw' },
+    { label: 'Gestión de Bandas', short: 'Bandas', path: '/bandas', icon: 'bands', bandleaderOnly: true },
   ];
+
+  readonly visibleItems = computed(() =>
+    this.auth.isBandleader() ? this.items : this.items.filter((item) => !item.bandleaderOnly),
+  );
 
   readonly activeIndex = signal(0);
 
@@ -59,7 +65,7 @@ export class MenuComponent {
 
   private syncActive(url: string): void {
     const clean = url.split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
-    const index = this.items.findIndex((item) => item.path.replace(/^\/+/, '') === clean);
+    const index = this.visibleItems().findIndex((item) => item.path.replace(/^\/+/, '') === clean);
     this.activeIndex.set(index < 0 ? 0 : index);
   }
 }

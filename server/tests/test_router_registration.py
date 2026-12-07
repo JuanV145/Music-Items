@@ -1,3 +1,4 @@
+from routers.bands import router as bands_router
 from routers.daw import router as daw_router
 from routers.songs import router as songs_router
 
@@ -35,4 +36,24 @@ def test_daw_router_preserves_existing_routes():
         ("PUT", "/api/daw/tracks/{track_id}"),
         ("PUT", "/api/daw/tracks/{track_id}/audio"),
         ("DELETE", "/api/daw/tracks/{track_id}"),
+    }
+
+
+def test_bands_router_exposes_the_management_endpoints():
+    assert route_signatures(bands_router) == {
+        ("GET", "/api/bands/instruments/"),
+        ("POST", "/api/bands/instruments/"),
+        ("GET", "/api/bands/musicians/"),
+        ("POST", "/api/bands/musicians/"),
+        ("PUT", "/api/bands/musicians/{musician_id}"),
+        ("DELETE", "/api/bands/musicians/{musician_id}"),
+        ("GET", "/api/bands/events/"),
+        ("POST", "/api/bands/events/"),
+        ("GET", "/api/bands/events/{event_id}"),
+        ("PUT", "/api/bands/events/{event_id}"),
+        ("DELETE", "/api/bands/events/{event_id}"),
+        ("PUT", "/api/bands/events/{event_id}/assignments"),
+        ("GET", "/api/bands/events/{event_id}/notifications/preview"),
+        ("POST", "/api/bands/events/{event_id}/notifications"),
+        ("GET", "/api/bands/rsvp"),
     }

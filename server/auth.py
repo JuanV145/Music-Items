@@ -49,7 +49,7 @@ def authenticate_user(db: Session, username: str, password: str):
     return user
 
 
-def provision_admin(db: Session, username: str, password: str, email: str):
+def provision_user(db: Session, username: str, password: str, email: str, role: str = "user"):
     user = get_user(db, username)
     if user is not None:
         return user
@@ -58,11 +58,16 @@ def provision_admin(db: Session, username: str, password: str, email: str):
         username=username,
         email=email,
         hashed_password=get_password_hash(password),
+        role=role,
     )
     db.add(user)
     db.commit()
     db.refresh(user)
     return user
+
+
+def provision_admin(db: Session, username: str, password: str, email: str):
+    return provision_user(db, username, password, email, role="bandleader")
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):

@@ -1,0 +1,740 @@
+<div class="bands-page">
+  <header class="bands-header">
+    <p class="kicker">
+      <span class="led" aria-hidden="true"></span>
+      <span>06 / GRUPOS MUSICALES</span>
+      <span class="kicker-rule" aria-hidden="true"></span>
+      <span class="kicker-meta">PLANTILLA · FECHAS · CONVOCATORIAS</span>
+    </p>
+
+    <div class="header-grid">
+      <div>
+        <h1>Gestión de <em>Bandas</em>.</h1>
+        <p class="header-intro">
+          Organiza quién toca qué, arma la formación de cada fecha y convoca al equipo sin salir del
+          estudio.
+        </p>
+      </div>
+
+      <dl class="header-stats" aria-label="Resumen de la banda">
+        <div>
+          <dt>Músicos</dt>
+          <dd>{{ musicians().length }}</dd>
+        </div>
+        <div>
+          <dt>Instrumentos</dt>
+          <dd>{{ instruments().length }}</dd>
+        </div>
+        <div>
+          <dt>Fechas</dt>
+          <dd>{{ events().length }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Secciones de gestión de bandas">
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'musicos'"
+        [class.is-active]="activeTab() === 'musicos'"
+        (click)="setTab('musicos')"
+      >
+        <span class="tab-index">01</span>
+        Músicos e instrumentos
+        <span class="tab-count">{{ musicians().length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'fechas'"
+        [class.is-active]="activeTab() === 'fechas'"
+        (click)="setTab('fechas')"
+      >
+        <span class="tab-index">02</span>
+        Fechas y formación
+        <span class="tab-count">{{ events().length }}</span>
+      </button>
+    </nav>
+  </header>
+
+  @if (toast(); as message) {
+    <div class="toast" [class.is-error]="message.kind === 'error'" role="status">
+      <span class="toast-mark" aria-hidden="true">{{ message.kind === 'error' ? '!' : '✓' }}</span>
+      <span>{{ message.text }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <section class="state-card" aria-live="polite">
+      <span class="state-pulse" aria-hidden="true"></span>
+      <h2>Cargando la plantilla…</h2>
+      <p>Reuniendo músicos, instrumentos y fechas del estudio.</p>
+    </section>
+  } @else if (loadError()) {
+    <section class="state-card is-error" role="alert">
+      <span class="state-mark" aria-hidden="true">!</span>
+      <h2>No se pudo cargar Gestión de Bandas</h2>
+      <p>{{ loadError() }}</p>
+      <button type="button" class="btn btn-primary" (click)="loadAll()">Reintentar</button>
+    </section>
+  } @else if (activeTab() === 'musicos') {
+    <section class="band-card matrix-card" aria-labelledby="matrix-title">
+      <header class="card-head">
+        <div>
+          <span class="card-index">01 / PLANTILLA</span>
+          <h2 id="matrix-title">Quién toca qué</h2>
+          <p>
+            Marca directamente en la matriz o edita la ficha del músico para ajustar sus
+            instrumentos.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary" (click)="openMusicianDialog()">
+          <span aria-hidden="true">＋</span>
+          Añadir músico
+        </button>
+      </header>
+
+      <form class="instrument-bar" (submit)="addInstrument($event)">
+        <div class="instrument-field">
+          <label for="newInstrument">Nuevo instrumento</label>
+          <input
+            id="newInstrument"
+            name="newInstrument"
+            type="text"
+            maxlength="80"
+            autocomplete="off"
+            placeholder="Ej. Saxo, Teclados, Violín…"
+            [ngModel]="instrumentName()"
+            (ngModelChange)="instrumentName.set($event)"
+          />
+        </div>
+        <button type="submit" class="btn btn-quiet" [disabled]="instrumentSaving()">
+          {{ instrumentSaving() ? 'Añadiendo…' : '＋ Añadir columna' }}
+        </button>
+        <p class="instrument-help">Se añadirá como una columna nueva en la matriz al instante.</p>
+      </form>
+
+      @if (!instruments().length) {
+        <div class="empty-panel">
+          <span class="empty-mark" aria-hidden="true">♬</span>
+          <h3>Todavía no hay instrumentos</h3>
+          <p>Crea el primero para empezar a relacionar músicos y puestos.</p>
+        </div>
+      } @else {
+        <div class="matrix-scroll">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th scope="col" class="sticky-col">Músico</th>
+                @for (instrument of instruments(); track instrument.id) {
+                  <th scope="col" class="instrument-col">{{ instrument.name }}</th>
+                }
+                <th scope="col" class="actions-col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (musician of musicians(); track musician.id) {
+                <tr>
+                  <th scope="row" class="sticky-col musician-cell">
+                    <span class="avatar" aria-hidden="true">{{
+                      musician.name.charAt(0).toUpperCase()
+                    }}</span>
+                    <span class="musician-copy">
+                      <strong>{{ musician.name }}</strong>
+                      <a [href]="'mailto:' + musician.email">{{ musician.email }}</a>
+                    </span>
+                  </th>
+                  @for (instrument of instruments(); track instrument.id) {
+                    <td class="matrix-cell">
+                      <label class="matrix-check">
+                        <input
+                          type="checkbox"
+                          [checked]="hasInstrument(musician, instrument.id)"
+                          [disabled]="isMatrixSaving(musician.id)"
+                          (change)="toggleMatrix(musician, instrument.id, $event)"
+                        />
+                        <span class="check-ui" aria-hidden="true"></span>
+                        <span class="sr-only">
+                          {{ musician.name }} toca {{ instrument.name }}
+                        </span>
+                      </label>
+                    </td>
+                  }
+                  <td class="actions-col">
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title="Editar músico"
+                      (click)="openMusicianDialog(musician)"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn is-danger"
+                      title="Eliminar músico"
+                      (click)="askDelete('musician', musician.id, musician.name)"
+                    >
+                      Eliminar
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td class="matrix-empty" [attr.colspan]="instruments().length + 2">
+                    No hay músicos todavía. Añade el primero para empezar.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <footer class="matrix-foot">
+          <span>{{ musicians().length }} músico(s)</span>
+          <span>{{ instruments().length }} instrumento(s)</span>
+          <span>{{ totalMatrixChecks() }} relación(es) marcada(s)</span>
+        </footer>
+      }
+    </section>
+  } @else {
+    <div class="events-layout">
+      <aside class="band-card event-list-card" aria-labelledby="events-title">
+        <header class="card-head compact">
+          <div>
+            <span class="card-index">02 / FECHAS</span>
+            <h2 id="events-title">Próximas citas</h2>
+          </div>
+          <button type="button" class="btn btn-primary small" (click)="openEventDialog()">
+            ＋ Nueva
+          </button>
+        </header>
+
+        <div class="event-list">
+          @for (event of events(); track event.id) {
+            <button
+              type="button"
+              class="event-item"
+              [class.is-active]="selectedEventId() === event.id"
+              (click)="selectEvent(event)"
+            >
+              <span class="event-date">{{ eventShortDate(event) }}</span>
+              <span class="event-copy">
+                <strong>{{ event.name }}</strong>
+                <span>{{ eventTimeLabel(event) }} · {{ event.instruments.length }} puesto(s)</span>
+              </span>
+              <span class="event-count"
+                >{{ event.assignments.length }}/{{ event.instruments.length }}</span
+              >
+            </button>
+          } @empty {
+            <div class="event-empty">
+              <span aria-hidden="true">◷</span>
+              <p>Aún no hay fechas. Crea una para armar la banda.</p>
+              <button type="button" class="btn btn-quiet" (click)="openEventDialog()">
+                Crear primera fecha
+              </button>
+            </div>
+          }
+        </div>
+      </aside>
+
+      <section class="band-card event-detail" aria-labelledby="event-detail-title">
+        @if (selectedEvent(); as event) {
+          <header class="event-detail-head">
+            <div>
+              <span class="card-index">FORMACIÓN PARA LA FECHA</span>
+              <h2 id="event-detail-title">{{ event.name }}</h2>
+              <p class="event-when">
+                <span aria-hidden="true">◷</span>
+                {{ eventDateLabel(event) }} · {{ eventTimeLabel(event) }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="icon-btn is-danger"
+              (click)="askDelete('event', event.id, event.name)"
+            >
+              Eliminar fecha
+            </button>
+          </header>
+
+          <div class="status-strip">
+            <span class="status-pill" [class.is-complete]="formationComplete()">
+              <span class="status-dot" aria-hidden="true"></span>
+              {{
+                formationComplete()
+                  ? 'Formación completa'
+                  : assignedCount() + ' de ' + draftFormation().length + ' puestos'
+              }}
+            </span>
+            <span class="status-note">{{ notifiedLabel(event) }}</span>
+          </div>
+
+          <div class="formation-summary">
+            <div class="summary-head">
+              <span>Formación de la banda</span>
+              <strong>{{ assignedCount() }} / {{ draftFormation().length }}</strong>
+            </div>
+            @if (declinedMusicians().length) {
+              <div class="replacement-alert" role="alert">
+                @for (name of declinedMusicians(); track name) {
+                  <p>
+                    <strong>{{ name }}</strong> no puede estar para este evento, buscar un reemplazo.
+                  </p>
+                }
+              </div>
+            }
+            <ul>
+              @for (slot of draftFormation(); track slot.instrument.id) {
+                <li [class.is-filled]="slot.musician">
+                  <span class="summary-instrument">{{ slot.instrument.name }}</span>
+                  <span class="summary-musician">
+                    {{ slot.musician?.name || 'Sin asignar' }}
+                    @if (slot.musician) {
+                      @switch (rsvpStatusFor(slot.instrument.id, slot.musician.id)) {
+                        @case ('confirmed') {
+                          <span class="rsvp-badge is-confirmed">Confirmado</span>
+                        }
+                        @case ('declined') {
+                          <span class="rsvp-badge is-declined">No puede</span>
+                        }
+                        @default {
+                          <span class="rsvp-badge is-pending">Pendiente</span>
+                        }
+                      }
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+            <p class="summary-note">
+              @if (assignmentsDirty()) {
+                Hay cambios sin confirmar. Revisa la formación y pulsa «Confirmar formación».
+              } @else if (formationComplete()) {
+                La banda está completa para esta fecha.
+              } @else {
+                Puedes guardar una formación parcial y completarla más tarde.
+              }
+            </p>
+          </div>
+
+          @if (!event.instruments.length) {
+            <div class="empty-panel">
+              <span class="empty-mark" aria-hidden="true">♬</span>
+              <h3>Esta fecha no tiene puestos definidos</h3>
+              <p>Crea una nueva fecha seleccionando los instrumentos necesarios.</p>
+            </div>
+          } @else {
+            <div class="slots">
+              @for (instrument of event.instruments; track instrument.id; let index = $index) {
+                <article class="slot" [class.is-filled]="assignmentFor(instrument.id) !== null">
+                  <div class="slot-head">
+                    <span class="slot-index">{{ slotNumber(index) }}</span>
+                    <div>
+                      <h3>{{ instrument.name }}</h3>
+                      <p>
+                        {{ eligibleMusicians(instrument.id).length }} músico(s) con este instrumento
+                      </p>
+                    </div>
+                  </div>
+
+                  <label class="slot-label" [for]="'assignment-' + instrument.id">
+                    Persona asignada
+                  </label>
+                  <select
+                    class="slot-select"
+                    [id]="'assignment-' + instrument.id"
+                    [ngModel]="assignmentFor(instrument.id)"
+                    (ngModelChange)="setAssignment(instrument.id, $event)"
+                    [ngModelOptions]="{ standalone: true }"
+                  >
+                    <option [ngValue]="null">Sin asignar</option>
+                    @if (eligibleMusicians(instrument.id).length) {
+                      <optgroup label="Tocan este instrumento">
+                        @for (musician of eligibleMusicians(instrument.id); track musician.id) {
+                          <option [ngValue]="musician.id">{{ musician.name }}</option>
+                        }
+                      </optgroup>
+                    }
+                    @if (otherMusicians(instrument.id).length) {
+                      <optgroup label="Otros músicos disponibles">
+                        @for (musician of otherMusicians(instrument.id); track musician.id) {
+                          <option [ngValue]="musician.id">{{ musician.name }}</option>
+                        }
+                      </optgroup>
+                    }
+                  </select>
+
+                  @if (!eligibleMusicians(instrument.id).length) {
+                    <p class="slot-warning">
+                      Nadie tiene marcado este instrumento; puedes asignar a otro músico.
+                    </p>
+                  }
+                </article>
+              }
+            </div>
+          }
+
+          <footer class="event-actions">
+            <button
+              type="button"
+              class="btn btn-quiet"
+              [disabled]="!assignmentsDirty() || assignmentsSaving()"
+              (click)="discardFormationChanges()"
+            >
+              Descartar cambios
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!assignmentsDirty() || assignmentsSaving()"
+              (click)="saveFormation()"
+            >
+              {{ assignmentsSaving() ? 'Guardando…' : 'Confirmar formación' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-notify"
+              [disabled]="!canNotify()"
+              (click)="openNotificationPreview()"
+            >
+              <span aria-hidden="true">✉</span>
+              Notificar a la banda
+            </button>
+          </footer>
+        } @else {
+          <div class="empty-panel detail-empty">
+            <span class="empty-mark" aria-hidden="true">◷</span>
+            <h3>Selecciona una fecha</h3>
+            <p>Crea una nueva fecha o elige una de la lista para armar la banda.</p>
+            <button type="button" class="btn btn-primary" (click)="openEventDialog()">
+              Crear fecha
+            </button>
+          </div>
+        }
+      </section>
+    </div>
+  }
+</div>
+
+@if (musicianDialogOpen()) {
+  <div class="modal-overlay" (click)="closeMusicianDialog()">
+    <section
+      class="modal musician-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="musician-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <form #musicianForm="ngForm" (ngSubmit)="saveMusician(musicianForm)">
+        <header class="modal-head">
+          <div>
+            <span class="card-index">FICHA DEL MÚSICO</span>
+            <h2 id="musician-dialog-title">
+              {{ musicianEditingId() === null ? 'Añadir músico' : 'Editar músico' }}
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close"
+            aria-label="Cerrar"
+            (click)="closeMusicianDialog()"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>Nombre</span>
+            <input
+              name="name"
+              type="text"
+              required
+              maxlength="150"
+              autocomplete="name"
+              placeholder="Nombre del músico"
+              [ngModel]="musicianName()"
+              (ngModelChange)="musicianName.set($event)"
+            />
+          </label>
+          <label class="field">
+            <span>Correo electrónico</span>
+            <input
+              name="email"
+              type="email"
+              required
+              maxlength="255"
+              autocomplete="email"
+              placeholder="nombre@ejemplo.com"
+              [ngModel]="musicianEmail()"
+              (ngModelChange)="musicianEmail.set($event)"
+            />
+          </label>
+        </div>
+
+        <fieldset class="check-fieldset">
+          <legend>Instrumentos que toca</legend>
+          <div class="check-grid">
+            @for (instrument of instruments(); track instrument.id) {
+              <label class="check-pill">
+                <input
+                  type="checkbox"
+                  [checked]="isMusicianInstrumentSelected(instrument.id)"
+                  (change)="toggleMusicianInstrument(instrument.id, $event)"
+                />
+                <span>{{ instrument.name }}</span>
+              </label>
+            } @empty {
+              <p class="form-note">Crea instrumentos en la matriz para poder asignarlos.</p>
+            }
+          </div>
+        </fieldset>
+
+        @if (musicianFormError()) {
+          <p class="form-error" role="alert">{{ musicianFormError() }}</p>
+        }
+
+        <footer class="modal-actions">
+          <button type="button" class="btn btn-quiet" (click)="closeMusicianDialog()">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-primary" [disabled]="musicianSaving()">
+            {{ musicianSaving() ? 'Guardando…' : 'Guardar músico' }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (eventDialogOpen()) {
+  <div class="modal-overlay" (click)="closeEventDialog()">
+    <section
+      class="modal event-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <form #eventForm="ngForm" (ngSubmit)="saveEvent(eventForm)">
+        <header class="modal-head">
+          <div>
+            <span class="card-index">NUEVA FECHA</span>
+            <h2 id="event-dialog-title">Crear evento o ensayo</h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close"
+            aria-label="Cerrar"
+            (click)="closeEventDialog()"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span>Nombre del evento</span>
+            <input
+              name="eventName"
+              type="text"
+              required
+              maxlength="200"
+              placeholder="Ensayo general, concierto…"
+              [ngModel]="eventName()"
+              (ngModelChange)="eventName.set($event)"
+            />
+          </label>
+          <label class="field">
+            <span>Fecha</span>
+            <input
+              name="eventDate"
+              type="date"
+              required
+              [ngModel]="eventDate()"
+              (ngModelChange)="eventDate.set($event)"
+            />
+          </label>
+          <label class="field">
+            <span>Hora</span>
+            <input
+              name="eventTime"
+              type="time"
+              required
+              [ngModel]="eventTime()"
+              (ngModelChange)="eventTime.set($event)"
+            />
+          </label>
+        </div>
+
+        <fieldset class="check-fieldset">
+          <legend>Puestos necesarios</legend>
+          <p class="form-note">Selecciona los instrumentos que necesitas cubrir en esta fecha.</p>
+          <div class="check-grid">
+            @for (instrument of instruments(); track instrument.id) {
+              <label class="check-pill">
+                <input
+                  type="checkbox"
+                  [checked]="isEventInstrumentSelected(instrument.id)"
+                  (change)="toggleEventInstrument(instrument.id, $event)"
+                />
+                <span>{{ instrument.name }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+
+        @if (eventFormError()) {
+          <p class="form-error" role="alert">{{ eventFormError() }}</p>
+        }
+
+        <footer class="modal-actions">
+          <button type="button" class="btn btn-quiet" (click)="closeEventDialog()">Cancelar</button>
+          <button type="submit" class="btn btn-primary" [disabled]="eventSaving()">
+            {{ eventSaving() ? 'Creando…' : 'Crear fecha' }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (notificationOpen()) {
+  <div class="modal-overlay" (click)="closeNotificationDialog()">
+    <section
+      class="modal notification-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="notification-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="modal-head">
+        <div>
+          <span class="card-index">CONVOCATORIAS</span>
+          <h2 id="notification-dialog-title">Notificar a la banda</h2>
+          @if (selectedEvent(); as event) {
+            <p class="modal-subtitle">{{ event.name }} · {{ eventDateLabel(event) }}</p>
+          }
+        </div>
+        <button
+          type="button"
+          class="modal-close"
+          aria-label="Cerrar"
+          (click)="closeNotificationDialog()"
+        >
+          ×
+        </button>
+      </header>
+
+      @if (notificationLoading()) {
+        <div class="modal-state">
+          <span class="state-pulse" aria-hidden="true"></span>
+          <p>Preparando la vista previa de las convocatorias…</p>
+        </div>
+      } @else if (notificationError()) {
+        <p class="form-error" role="alert">{{ notificationError() }}</p>
+        <footer class="modal-actions">
+          <button type="button" class="btn btn-quiet" (click)="closeNotificationDialog()">
+            Cerrar
+          </button>
+        </footer>
+      } @else if (notificationPreview(); as preview) {
+        <div class="mail-mode" [class.is-live]="preview.mode === 'smtp'">
+          <strong>{{ notificationModeLabel(preview) }}</strong>
+          @if (preview.warning) {
+            <p>{{ preview.warning }}</p>
+          }
+        </div>
+
+        <p class="mail-summary">
+          Se preparará un correo individual para cada integrante asignado.
+          <strong>{{ preview.messages.length }}</strong> destinatario(s).
+        </p>
+
+        <ul class="mail-list">
+          @for (message of preview.messages; track message.email + message.instrument) {
+            <li>
+              <header>
+                <span>{{ message.musician_name }}</span>
+                <span class="mail-instrument">{{ message.instrument }}</span>
+              </header>
+              <p class="mail-to">{{ message.email }}</p>
+              <strong class="mail-subject">{{ message.subject }}</strong>
+              <pre>{{ message.body }}</pre>
+            </li>
+          }
+        </ul>
+
+        @if (notificationResult(); as result) {
+          <div class="mail-result" [class.is-error]="result.failed > 0">
+            {{ notificationResultLabel(result) }}
+          </div>
+        }
+
+        <footer class="modal-actions">
+          @if (!notificationResult()) {
+            <button type="button" class="btn btn-quiet" (click)="closeNotificationDialog()">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn btn-notify"
+              [disabled]="notificationSending()"
+              (click)="sendNotifications()"
+            >
+              {{
+                notificationSending()
+                  ? 'Procesando…'
+                  : preview.mode === 'smtp'
+                    ? 'Enviar convocatorias'
+                    : 'Simular envío'
+              }}
+            </button>
+          } @else {
+            <button type="button" class="btn btn-primary" (click)="closeNotificationDialog()">
+              Cerrar
+            </button>
+          }
+        </footer>
+      }
+    </section>
+  </div>
+}
+
+@if (pendingDelete(); as pending) {
+  <div class="modal-overlay" (click)="cancelDelete()">
+    <section
+      class="modal confirm-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="confirm-delete-title"
+      (click)="$event.stopPropagation()"
+    >
+      <span class="confirm-mark" aria-hidden="true">!</span>
+      <h2 id="confirm-delete-title">
+        {{ pending.kind === 'musician' ? 'Eliminar músico' : 'Eliminar fecha' }}
+      </h2>
+      <p>
+        ¿Seguro que quieres eliminar «{{ pending.name }}»?
+        @if (pending.kind === 'musician') {
+          También se quitará de las formaciones en las que esté asignado.
+        } @else {
+          Se borrarán las asignaciones de esta fecha.
+        }
+      </p>
+      <footer class="modal-actions">
+        <button type="button" class="btn btn-quiet" (click)="cancelDelete()">Cancelar</button>
+        <button
+          type="button"
+          class="btn btn-danger"
+          [disabled]="deleteSaving()"
+          (click)="confirmDelete()"
+        >
+          {{ deleteSaving() ? 'Eliminando…' : 'Eliminar' }}
+        </button>
+      </footer>
+    </section>
+  </div>
+}

@@ -26,3 +26,12 @@ def get_current_user(
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid authorization header")
     return auth.get_current_user_token(token, db)
+
+
+def require_bandleader(current_user=Depends(get_current_user)):
+    if getattr(current_user, "role", "bandleader") != "bandleader":
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el bandleader tiene permiso para realizar esta acción",
+        )
+    return current_user
