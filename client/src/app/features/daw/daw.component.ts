@@ -559,6 +559,11 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
       return true;
     } catch (error) {
       console.error('Error opening DAW project:', error);
+      const status = (error as { status?: number } | null | undefined)?.status;
+      if (recovering && status === 404) {
+        this.clearRecoveryMarker();
+        this.recoverableProject = null;
+      }
       const message = this.errorMessage(error);
       this.projectError = recovering
         ? `No se pudo recuperar la sesión anterior: ${message}`
@@ -1367,7 +1372,22 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
 
   // ───────────────────────────── Utilidades ─────────────────────────────
 
-  private errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+  private errorMessage(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (error && typeof error === 'object') {
+      const candidate = error as { error?: { detail?: unknown }; message?: unknown; statusText?: unknown };
+      if (typeof candidate.error?.detail === 'string' && candidate.error.detail.trim()) {
+        return candidate.error.detail;
+      }
+      if (typeof candidate.message === 'string' && candidate.message.trim()) {
+        return candidate.message;
+      }
+      if (typeof candidate.statusText === 'string' && candidate.statusText.trim()) {
+        return candidate.statusText;
+      }
+    }
+    return String(error);
+  }
 
   /**
    * Solo se reintenta lo que puede mejorar solo: red caída (status 0), timeouts,
