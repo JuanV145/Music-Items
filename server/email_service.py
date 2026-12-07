@@ -9,9 +9,12 @@ import base64
 import hashlib
 import hmac
 import html
+import json
 import logging
 import os
 import smtplib
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import List, Optional
@@ -41,11 +44,12 @@ class EmailConfig:
     sender_name: str
     use_tls: bool
     use_ssl: bool
+    brevo_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> "EmailConfig":
         mode = os.getenv("EMAIL_MODE", "preview").strip().lower() or "preview"
-        if mode not in {"preview", "smtp"}:
+        if mode not in {"preview", "smtp", "brevo"}:
             mode = "preview"
 
         username = os.getenv("SMTP_USERNAME", "").strip()
@@ -67,18 +71,28 @@ class EmailConfig:
             or "Gestión de Bandas",
             use_tls=_env_bool("SMTP_USE_TLS", True),
             use_ssl=_env_bool("SMTP_USE_SSL", False),
+            brevo_api_key=os.getenv("BREVO_API_KEY", "").strip(),
         )
 
     @property
     def smtp_configured(self) -> bool:
+        if self.mode == "brevo":
+            return bool(self.brevo_api_key) and bool(self.sender)
         return self.mode == "smtp" and bool(self.host) and bool(self.sender)
 
     @property
     def warning(self) -> Optional[str]:
+        if self.mode == "brevo":
+            if not self.smtp_configured:
+                return (
+                    "EMAIL_MODE=brevo está activo, pero falta BREVO_API_KEY o SMTP_FROM. "
+                    "El envío se realizará en modo simulación."
+                )
+            return None
         if self.mode != "smtp":
             return (
                 "Modo simulación activo: los correos se registran en la consola del servidor. "
-                "Define EMAIL_MODE=smtp y las variables SMTP_* para enviarlos de verdad."
+                "Define EMAIL_MODE=smtp (o brevo) y sus variables para enviarlos de verdad."
             )
         if not self.smtp_configured:
             return (
@@ -376,6 +390,65 @@ def _send_one(item: NotificationEmail, config: EmailConfig) -> NotificationEmail
     )
 
 
+def _send_via_brevo(item: NotificationEmail, config: EmailConfig) -> NotificationEmail:
+    payload = {
+        "sender": {"name": config.sender_name, "email": config.sender},
+        "to": [{"email": item.to, "name": item.musician_name}],
+        "subject": item.subject,
+        "textContent": item.body,
+        "htmlContent": item.html_body or item.body,
+    }
+    request = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": config.brevo_api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            if response.status >= 400:
+                raise RuntimeError(f"Brevo devolvió HTTP {response.status}")
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="ignore")
+        logger.exception("Error HTTP de Brevo al enviar a %s: %s", item.to, detail)
+        return NotificationEmail(
+            to=item.to,
+            musician_name=item.musician_name,
+            instrument=item.instrument,
+            subject=item.subject,
+            body=item.body,
+            html_body=item.html_body,
+            status="failed",
+            error=detail or str(error),
+        )
+    except Exception as error:
+        logger.exception("No se pudo enviar por Brevo a %s", item.to)
+        return NotificationEmail(
+            to=item.to,
+            musician_name=item.musician_name,
+            instrument=item.instrument,
+            subject=item.subject,
+            body=item.body,
+            html_body=item.html_body,
+            status="failed",
+            error=str(error),
+        )
+
+    return NotificationEmail(
+        to=item.to,
+        musician_name=item.musician_name,
+        instrument=item.instrument,
+        subject=item.subject,
+        body=item.body,
+        html_body=item.html_body,
+        status="sent",
+    )
+
+
 def send_notifications(event: BandEvent) -> tuple[EmailConfig, List[NotificationEmail]]:
     config = EmailConfig.from_env()
     emails = build_notification_emails(event)
@@ -399,5 +472,8 @@ def send_notifications(event: BandEvent) -> tuple[EmailConfig, List[Notification
             )
             for item in emails
         ]
+
+    if config.mode == "brevo":
+        return config, [_send_via_brevo(item, config) for item in emails]
 
     return config, [_send_one(item, config) for item in emails]
