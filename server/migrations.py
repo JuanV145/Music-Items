@@ -33,6 +33,11 @@ def migrate_daw_schema(engine: Engine, legacy_owner_id: int) -> None:
             connection.execute(text(
                 "ALTER TABLE daw_tracks ADD COLUMN pitch_semitones INTEGER NOT NULL DEFAULT 0"
             ))
+        if "audio_data" not in track_columns:
+            binary_type = "BYTEA" if engine.dialect.name == "postgresql" else "BLOB"
+            connection.execute(text(
+                f"ALTER TABLE daw_tracks ADD COLUMN audio_data {binary_type}"
+            ))
 
 
 def migrate_band_schema(engine: Engine) -> None:

@@ -7,6 +7,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Table,
     Text,
@@ -101,6 +102,7 @@ class DawTrack(Base):
     project_id = Column(Integer, ForeignKey("daw_projects.id"), nullable=False)
     name = Column(String(200), nullable=False)
     audio_file_path = Column(String(500), nullable=False)  # path to the stored audio file
+    audio_data = Column(LargeBinary, nullable=True)  # respaldo permanente en PostgreSQL/SQLite
     volume = Column(Float, nullable=False, default=1.0)
     pan = Column(Float, nullable=False, default=0.0)
     muted = Column(Boolean, nullable=False, default=False)

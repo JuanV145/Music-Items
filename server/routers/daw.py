@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import update
 from sqlalchemy.orm import Session
@@ -69,7 +69,7 @@ def _valid_audio_header(header: bytes, extension: str) -> bool:
     )
 
 
-async def store_audio(upload: UploadFile) -> str:
+async def store_audio(upload: UploadFile) -> tuple[str, bytes]:
     extension = Path(upload.filename or "").suffix.lower()
     if extension not in ALLOWED_EXTENSIONS or upload.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(status_code=400, detail="Invalid audio format")
@@ -81,6 +81,7 @@ async def store_audio(upload: UploadFile) -> str:
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     size = 0
     header = bytearray()
+    buffer = bytearray()
     try:
         with temporary.open("wb") as stored:
             while chunk := await upload.read(CHUNK_SIZE):
@@ -92,11 +93,12 @@ async def store_audio(upload: UploadFile) -> str:
                     )
                 if len(header) < 12:
                     header.extend(chunk[: 12 - len(header)])
+                buffer.extend(chunk)
                 stored.write(chunk)
         if not size or not _valid_audio_header(bytes(header), extension):
             raise HTTPException(status_code=400, detail="Audio content does not match its extension")
         os.replace(temporary, destination)
-        return filename
+        return filename, bytes(buffer)
     except Exception:
         temporary.unlink(missing_ok=True)
         destination.unlink(missing_ok=True)
@@ -225,9 +227,10 @@ async def create_daw_track(
     current_user: User = Depends(require_bandleader),
 ):
     project_for_user(db, project_id, current_user)
-    filename = await store_audio(audio_file)
+    filename, audio_bytes = await store_audio(audio_file)
     track = DawTrack(
         project_id=project_id, name=name, audio_file_path=filename,
+        audio_data=audio_bytes,
         volume=volume, pan=pan, muted=muted, solo=solo,
         clip_offset=clip_offset, clip_duration=clip_duration, color=color,
         source_offset=source_offset, pitch_semitones=pitch_semitones,
@@ -247,7 +250,7 @@ async def create_daw_track(
 def read_daw_tracks(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_bandleader),
+    current_user: User = Depends(get_current_user),
 ):
     project_for_user(db, project_id, current_user)
     return db.query(DawTrack).filter(DawTrack.project_id == project_id).all()
@@ -270,9 +273,15 @@ def read_daw_track_audio(
 ):
     track = track_for_user(db, track_id, current_user)
     path = audio_path(track.audio_file_path)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Audio not found")
-    return FileResponse(path, media_type="application/octet-stream", filename=path.name)
+    if path.is_file():
+        return FileResponse(path, media_type="application/octet-stream", filename=path.name)
+    if track.audio_data:
+        return Response(
+            content=track.audio_data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{path.name}"'},
+        )
+    raise HTTPException(status_code=404, detail="Audio not found")
 
 
 @router.put("/api/daw/tracks/{track_id}", response_model=DawTrackResponse)
@@ -299,8 +308,9 @@ async def replace_daw_track_audio(
 ):
     track = track_for_user(db, track_id, current_user)
     old_filename = track.audio_file_path
-    new_filename = await store_audio(audio_file)
+    new_filename, new_bytes = await store_audio(audio_file)
     track.audio_file_path = new_filename
+    track.audio_data = new_bytes
     try:
         db.commit()
         db.refresh(track)
