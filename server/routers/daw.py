@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from dependencies import get_db, get_current_user
+from dependencies import get_db, get_current_user, require_bandleader
 from models import DawProject, DawTrack, User
 from schemas.daw import (
     DawProjectCreate,
@@ -28,20 +28,24 @@ CHUNK_SIZE = 1024 * 1024
 
 
 def project_for_user(db: Session, project_id: int, user: User) -> DawProject:
-    project = db.query(DawProject).filter(
-        DawProject.id == project_id,
-        DawProject.user_id == user.id,
-    ).first()
+    query = db.query(DawProject).filter(DawProject.id == project_id)
+    if getattr(user, "role", "bandleader") == "bandleader":
+        query = query.filter(DawProject.user_id == user.id)
+    else:
+        query = query.join(User).filter(User.role == "bandleader")
+    project = query.first()
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 
 
 def track_for_user(db: Session, track_id: int, user: User) -> DawTrack:
-    track = db.query(DawTrack).join(DawProject).filter(
-        DawTrack.id == track_id,
-        DawProject.user_id == user.id,
-    ).first()
+    query = db.query(DawTrack).join(DawProject).filter(DawTrack.id == track_id)
+    if getattr(user, "role", "bandleader") == "bandleader":
+        query = query.filter(DawProject.user_id == user.id)
+    else:
+        query = query.join(User, DawProject.user_id == User.id).filter(User.role == "bandleader")
+    track = query.first()
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
     return track
@@ -114,7 +118,7 @@ def remove_unreferenced_audio(db: Session, filename: str) -> None:
 def create_daw_project(
     project: DawProjectCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     db_project = DawProject(**project.model_dump(), user_id=current_user.id)
     db.add(db_project)
@@ -130,7 +134,12 @@ def read_daw_projects(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return db.query(DawProject).filter(DawProject.user_id == current_user.id).offset(max(0, skip)).limit(min(max(1, limit), 100)).all()
+    query = db.query(DawProject)
+    if getattr(current_user, "role", "bandleader") == "bandleader":
+        query = query.filter(DawProject.user_id == current_user.id)
+    else:
+        query = query.join(User).filter(User.role == "bandleader")
+    return query.offset(max(0, skip)).limit(min(max(1, limit), 100)).all()
 
 
 @router.get("/api/daw/projects/{project_id}", response_model=DawProjectResponse)
@@ -147,7 +156,7 @@ def update_daw_project(
     project_id: int,
     project: DawProjectUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     db_project = project_for_user(db, project_id, current_user)
     payload = project.model_dump(exclude_unset=True)
@@ -187,7 +196,7 @@ def update_daw_project(
 def delete_daw_project(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     project = project_for_user(db, project_id, current_user)
     audio_files = [track.audio_file_path for track in project.tracks]
@@ -213,7 +222,7 @@ async def create_daw_track(
     pitch_semitones: int = Form(0, ge=-24, le=24),
     audio_file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     project_for_user(db, project_id, current_user)
     filename = await store_audio(audio_file)
@@ -238,7 +247,7 @@ async def create_daw_track(
 def read_daw_tracks(
     project_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     project_for_user(db, project_id, current_user)
     return db.query(DawTrack).filter(DawTrack.project_id == project_id).all()
@@ -271,7 +280,7 @@ def update_daw_track(
     track_id: int,
     changes: DawTrackUpdate = Body(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     track = track_for_user(db, track_id, current_user)
     for key, value in changes.model_dump(exclude_unset=True).items():
@@ -286,7 +295,7 @@ async def replace_daw_track_audio(
     track_id: int,
     audio_file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     track = track_for_user(db, track_id, current_user)
     old_filename = track.audio_file_path
@@ -307,7 +316,7 @@ async def replace_daw_track_audio(
 def delete_daw_track(
     track_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_bandleader),
 ):
     track = track_for_user(db, track_id, current_user)
     filename = track.audio_file_path

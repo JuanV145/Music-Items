@@ -1,3 +1,4 @@
+import json
 from sqlalchemy import (
     Boolean,
     Column,
@@ -235,6 +236,7 @@ class BandEvent(Base):
     name = Column(String(200), nullable=False)
     event_date = Column(Date, nullable=False)
     event_time = Column(Time, nullable=False)
+    slot_quantities = Column(Text, nullable=False, default="{}", server_default="{}")
     last_notified_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -251,22 +253,40 @@ class BandEvent(Base):
         cascade="all, delete-orphan",
     )
 
+    def get_instrument_quantities(self) -> dict[int, int]:
+        try:
+            raw = json.loads(self.slot_quantities or "{}")
+        except (TypeError, ValueError):
+            raw = {}
+        quantities: dict[int, int] = {}
+        for instrument in self.instruments:
+            val = raw.get(str(instrument.id), 1)
+            try:
+                qty = int(val)
+            except (TypeError, ValueError):
+                qty = 1
+            quantities[instrument.id] = max(1, min(qty, 20))
+        return quantities
+
     def to_dict(self):
+        sorted_instruments = sorted(self.instruments, key=lambda item: (item.sort_order, item.id))
+        quantities = self.get_instrument_quantities()
         return {
             "id": self.id,
             "name": self.name,
             "event_date": self.event_date.isoformat() if self.event_date else None,
             "event_time": self.event_time.strftime("%H:%M:%S") if self.event_time else None,
             "last_notified_at": self.last_notified_at.isoformat() if self.last_notified_at else None,
-            "instruments": [
-                instrument.to_dict()
-                for instrument in sorted(self.instruments, key=lambda item: (item.sort_order, item.id))
-            ],
+            "instruments": [instrument.to_dict() for instrument in sorted_instruments],
+            "instrument_quantities": {
+                str(instrument.id): quantities.get(instrument.id, 1)
+                for instrument in sorted_instruments
+            },
             "assignments": [
                 assignment.to_dict()
                 for assignment in sorted(
                     self.assignments,
-                    key=lambda item: (item.instrument.sort_order, item.instrument.id),
+                    key=lambda item: (item.instrument.sort_order, item.instrument.id, item.slot_index or 1),
                 )
             ],
             "created_at": self.created_at.isoformat() if self.created_at else None,
@@ -277,12 +297,18 @@ class BandEvent(Base):
 class BandEventAssignment(Base):
     __tablename__ = "band_event_assignments"
     __table_args__ = (
-        UniqueConstraint("event_id", "instrument_id", name="uq_band_event_instrument"),
+        UniqueConstraint(
+            "event_id",
+            "instrument_id",
+            "slot_index",
+            name="uq_band_event_instrument_slot",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     event_id = Column(Integer, ForeignKey("band_events.id"), nullable=False, index=True)
     instrument_id = Column(Integer, ForeignKey("band_instruments.id"), nullable=False, index=True)
+    slot_index = Column(Integer, nullable=False, default=1, server_default="1")
     musician_id = Column(Integer, ForeignKey("band_musicians.id"), nullable=False, index=True)
     notified_at = Column(DateTime(timezone=True), nullable=True)
     rsvp_status = Column(String(20), nullable=False, default="pending", server_default="pending")
@@ -298,6 +324,7 @@ class BandEventAssignment(Base):
         return {
             "id": self.id,
             "event_id": self.event_id,
+            "slot_index": self.slot_index or 1,
             "instrument": self.instrument.to_dict() if self.instrument else None,
             "musician": self.musician.to_dict() if self.musician else None,
             "notified_at": self.notified_at.isoformat() if self.notified_at else None,

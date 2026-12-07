@@ -19,10 +19,12 @@
         <button type="button" class="history" (click)="redo()"
                 [disabled]="!canRedo || pitchProcessing || isLoadingProject"
                 title="Rehacer el cambio deshecho (Ctrl+Shift+Z o Ctrl+Y)" aria-label="Rehacer">↷</button>
-        <button type="button" (click)="saveProject()" [disabled]="isSavingProject || isLoadingProject || pitchProcessing"
-                [title]="hasUnsavedChanges ? 'Guardar los cambios en el servidor (Ctrl+S)' : 'Guardar el proyecto (Ctrl+S)'">
-          {{ isSavingProject ? 'Guardando…' : '💾 Guardar' }}
-        </button>
+        @if (canSaveProjects) {
+          <button type="button" (click)="saveProject()" [disabled]="isSavingProject || isLoadingProject || pitchProcessing"
+                  [title]="hasUnsavedChanges ? 'Guardar los cambios en el servidor (Ctrl+S)' : 'Guardar el proyecto (Ctrl+S)'">
+            {{ isSavingProject ? 'Guardando…' : '💾 Guardar' }}
+          </button>
+        }
         <button type="button" class="project-open" (click)="openProjectDialog()" [disabled]="isLoadingProject"
                 title="Abrir un proyecto guardado">
           📁 Proyectos
@@ -250,6 +252,7 @@
     [currentProjectId]="state.currentProjectId"
     [loading]="projectsLoading"
     [busy]="projectBusy || isLoadingProject"
+    [canModify]="canSaveProjects"
     [error]="projectError"
     (opened)="loadSelectedProject($event)"
     (removed)="deleteProject($event)"

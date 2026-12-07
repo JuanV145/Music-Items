@@ -72,7 +72,7 @@ describe('BandsComponent', () => {
     component.events.set([EVENT]);
     component.selectEvent(EVENT);
 
-    component.setAssignment(GUITAR.id, MARIA.id);
+    component.setAssignment(GUITAR.id, 1, MARIA.id);
     expect(component.assignmentsDirty()).toBe(true);
 
     await component.saveFormation();

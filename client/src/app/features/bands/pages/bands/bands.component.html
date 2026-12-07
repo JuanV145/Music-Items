@@ -232,10 +232,10 @@
               <span class="event-date">{{ eventShortDate(event) }}</span>
               <span class="event-copy">
                 <strong>{{ event.name }}</strong>
-                <span>{{ eventTimeLabel(event) }} · {{ event.instruments.length }} puesto(s)</span>
+                <span>{{ eventTimeLabel(event) }} · {{ eventTotalSlots(event) }} puesto(s)</span>
               </span>
               <span class="event-count"
-                >{{ event.assignments.length }}/{{ event.instruments.length }}</span
+                >{{ event.assignments.length }}/{{ eventTotalSlots(event) }}</span
               >
             </button>
           } @empty {
@@ -297,13 +297,13 @@
               </div>
             }
             <ul>
-              @for (slot of draftFormation(); track slot.instrument.id) {
+              @for (slot of draftFormation(); track slot.key) {
                 <li [class.is-filled]="slot.musician">
-                  <span class="summary-instrument">{{ slot.instrument.name }}</span>
+                  <span class="summary-instrument">{{ slotLabel(slot) }}</span>
                   <span class="summary-musician">
                     {{ slot.musician?.name || 'Sin asignar' }}
                     @if (slot.musician) {
-                      @switch (rsvpStatusFor(slot.instrument.id, slot.musician.id)) {
+                      @switch (rsvpStatusFor(slot.instrument.id, slot.musician.id, slot.slotIndex)) {
                         @case ('confirmed') {
                           <span class="rsvp-badge is-confirmed">Confirmado</span>
                         }
@@ -338,46 +338,72 @@
             </div>
           } @else {
             <div class="slots">
-              @for (instrument of event.instruments; track instrument.id; let index = $index) {
-                <article class="slot" [class.is-filled]="assignmentFor(instrument.id) !== null">
+              @for (slot of draftFormation(); track slot.key; let index = $index) {
+                <article
+                  class="slot"
+                  [class.is-filled]="assignmentFor(slot.instrument.id, slot.slotIndex) !== null"
+                >
                   <div class="slot-head">
                     <span class="slot-index">{{ slotNumber(index) }}</span>
                     <div>
-                      <h3>{{ instrument.name }}</h3>
+                      <h3>{{ slotLabel(slot) }}</h3>
                       <p>
-                        {{ eligibleMusicians(instrument.id).length }} músico(s) con este instrumento
+                        {{ eligibleMusicians(slot.instrument.id).length }} músico(s) con este instrumento
                       </p>
                     </div>
+                    @if (slot.slotIndex === 1) {
+                      <div class="qty-stepper" aria-label="Cantidad de puestos">
+                        <button
+                          type="button"
+                          class="qty-btn"
+                          title="Quitar puesto"
+                          [disabled]="slot.totalForInstrument <= 1 || assignmentsSaving()"
+                          (click)="changeSlotQuantity(slot.instrument.id, -1)"
+                        >
+                          −
+                        </button>
+                        <span class="qty-value">{{ slot.totalForInstrument }}</span>
+                        <button
+                          type="button"
+                          class="qty-btn"
+                          title="Añadir otro puesto"
+                          [disabled]="slot.totalForInstrument >= 20 || assignmentsSaving()"
+                          (click)="changeSlotQuantity(slot.instrument.id, 1)"
+                        >
+                          +
+                        </button>
+                      </div>
+                    }
                   </div>
 
-                  <label class="slot-label" [for]="'assignment-' + instrument.id">
+                  <label class="slot-label" [for]="'assignment-' + slot.key">
                     Persona asignada
                   </label>
                   <select
                     class="slot-select"
-                    [id]="'assignment-' + instrument.id"
-                    [ngModel]="assignmentFor(instrument.id)"
-                    (ngModelChange)="setAssignment(instrument.id, $event)"
+                    [id]="'assignment-' + slot.key"
+                    [ngModel]="assignmentFor(slot.instrument.id, slot.slotIndex)"
+                    (ngModelChange)="setAssignment(slot.instrument.id, slot.slotIndex, $event)"
                     [ngModelOptions]="{ standalone: true }"
                   >
                     <option [ngValue]="null">Sin asignar</option>
-                    @if (eligibleMusicians(instrument.id).length) {
+                    @if (eligibleMusicians(slot.instrument.id).length) {
                       <optgroup label="Tocan este instrumento">
-                        @for (musician of eligibleMusicians(instrument.id); track musician.id) {
+                        @for (musician of eligibleMusicians(slot.instrument.id); track musician.id) {
                           <option [ngValue]="musician.id">{{ musician.name }}</option>
                         }
                       </optgroup>
                     }
-                    @if (otherMusicians(instrument.id).length) {
+                    @if (otherMusicians(slot.instrument.id).length) {
                       <optgroup label="Otros músicos disponibles">
-                        @for (musician of otherMusicians(instrument.id); track musician.id) {
+                        @for (musician of otherMusicians(slot.instrument.id); track musician.id) {
                           <option [ngValue]="musician.id">{{ musician.name }}</option>
                         }
                       </optgroup>
                     }
                   </select>
 
-                  @if (!eligibleMusicians(instrument.id).length) {
+                  @if (!eligibleMusicians(slot.instrument.id).length) {
                     <p class="slot-warning">
                       Nadie tiene marcado este instrumento; puedes asignar a otro músico.
                     </p>
@@ -715,14 +741,37 @@
           <p class="form-note">Selecciona los instrumentos que necesitas cubrir en esta fecha.</p>
           <div class="check-grid">
             @for (instrument of instruments(); track instrument.id) {
-              <label class="check-pill">
-                <input
-                  type="checkbox"
-                  [checked]="isEventInstrumentSelected(instrument.id)"
-                  (change)="toggleEventInstrument(instrument.id, $event)"
-                />
-                <span>{{ instrument.name }}</span>
-              </label>
+              <div class="check-pill-row">
+                <label class="check-pill">
+                  <input
+                    type="checkbox"
+                    [checked]="isEventInstrumentSelected(instrument.id)"
+                    (change)="toggleEventInstrument(instrument.id, $event)"
+                  />
+                  <span>{{ instrument.name }}</span>
+                </label>
+                @if (isEventInstrumentSelected(instrument.id)) {
+                  <div class="qty-stepper" aria-label="Cantidad">
+                    <button
+                      type="button"
+                      class="qty-btn"
+                      [disabled]="eventInstrumentQuantity(instrument.id) <= 1"
+                      (click)="adjustEventInstrumentQuantity(instrument.id, -1)"
+                    >
+                      −
+                    </button>
+                    <span class="qty-value">{{ eventInstrumentQuantity(instrument.id) }}</span>
+                    <button
+                      type="button"
+                      class="qty-btn"
+                      [disabled]="eventInstrumentQuantity(instrument.id) >= 20"
+                      (click)="adjustEventInstrumentQuantity(instrument.id, 1)"
+                    >
+                      +
+                    </button>
+                  </div>
+                }
+              </div>
             }
           </div>
         </fieldset>

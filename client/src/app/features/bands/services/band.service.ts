@@ -17,6 +17,7 @@ import {
 export interface BandAssignmentPayload {
   instrument_id: number;
   musician_id: number;
+  slot_index?: number;
 }
 
 @Injectable({ providedIn: 'root' })

@@ -1,5 +1,5 @@
 from datetime import date, time
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -71,6 +71,7 @@ class BandEventCreate(BaseModel):
     event_date: date
     event_time: time
     instrument_ids: List[int] = Field(default_factory=list)
+    instrument_quantities: Optional[Dict[int, int]] = None
 
     @field_validator("name")
     @classmethod
@@ -86,6 +87,7 @@ class BandEventUpdate(BaseModel):
     event_date: Optional[date] = None
     event_time: Optional[time] = None
     instrument_ids: Optional[List[int]] = None
+    instrument_quantities: Optional[Dict[int, int]] = None
 
     @field_validator("name")
     @classmethod
@@ -101,6 +103,7 @@ class BandEventUpdate(BaseModel):
 class BandAssignmentRequest(BaseModel):
     instrument_id: int
     musician_id: int
+    slot_index: int = Field(default=1, ge=1, le=20)
 
 
 class BandEventAssignmentsUpdate(BaseModel):
@@ -110,6 +113,7 @@ class BandEventAssignmentsUpdate(BaseModel):
 class BandEventAssignmentResponse(BaseModel):
     id: int
     event_id: int
+    slot_index: int = 1
     instrument: Optional[BandInstrumentResponse] = None
     musician: Optional[BandMusicianResponse] = None
     notified_at: Optional[str] = None
@@ -128,6 +132,7 @@ class BandEventResponse(BaseModel):
     event_time: str
     last_notified_at: Optional[str] = None
     instruments: List[BandInstrumentResponse] = Field(default_factory=list)
+    instrument_quantities: Dict[str, int] = Field(default_factory=dict)
     assignments: List[BandEventAssignmentResponse] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None

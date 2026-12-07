@@ -36,9 +36,22 @@ def migrate_daw_schema(engine: Engine, legacy_owner_id: int) -> None:
 
 
 def migrate_band_schema(engine: Engine) -> None:
-    """Add RSVP confirmation columns to existing band_event_assignments tables."""
+    """Add RSVP and multi-slot columns to existing band tables."""
     inspector = inspect(engine)
-    if "band_event_assignments" not in inspector.get_table_names():
+    table_names = set(inspector.get_table_names())
+
+    if "band_events" in table_names:
+        event_columns = {column["name"] for column in inspector.get_columns("band_events")}
+        with engine.begin() as connection:
+            if "slot_quantities" not in event_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE band_events "
+                        "ADD COLUMN slot_quantities TEXT NOT NULL DEFAULT '{}'"
+                    )
+                )
+
+    if "band_event_assignments" not in table_names:
         return
 
     columns = {column["name"] for column in inspector.get_columns("band_event_assignments")}
@@ -57,6 +70,66 @@ def migrate_band_schema(engine: Engine) -> None:
                     "ADD COLUMN rsvp_responded_at TIMESTAMP"
                 )
             )
+        if "slot_index" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN slot_index INTEGER NOT NULL DEFAULT 1"
+                )
+            )
+
+        if engine.dialect.name == "postgresql":
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "DROP CONSTRAINT IF EXISTS uq_band_event_instrument"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_band_event_instrument_slot "
+                    "ON band_event_assignments (event_id, instrument_id, slot_index)"
+                )
+            )
+        elif engine.dialect.name == "sqlite":
+            ddl = connection.execute(
+                text(
+                    "SELECT sql FROM sqlite_master "
+                    "WHERE type='table' AND name='band_event_assignments'"
+                )
+            ).scalar_one_or_none()
+            if ddl and "uq_band_event_instrument)" in ddl:
+                connection.execute(
+                    text(
+                        "CREATE TABLE band_event_assignments_new ("
+                        "id INTEGER PRIMARY KEY, "
+                        "event_id INTEGER NOT NULL REFERENCES band_events(id), "
+                        "instrument_id INTEGER NOT NULL REFERENCES band_instruments(id), "
+                        "slot_index INTEGER NOT NULL DEFAULT 1, "
+                        "musician_id INTEGER NOT NULL REFERENCES band_musicians(id), "
+                        "notified_at DATETIME, "
+                        "rsvp_status VARCHAR(20) NOT NULL DEFAULT 'pending', "
+                        "rsvp_responded_at DATETIME, "
+                        "created_at DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                        "updated_at DATETIME, "
+                        "CONSTRAINT uq_band_event_instrument_slot UNIQUE (event_id, instrument_id, slot_index)"
+                        ")"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO band_event_assignments_new "
+                        "(id, event_id, instrument_id, slot_index, musician_id, notified_at, "
+                        "rsvp_status, rsvp_responded_at, created_at, updated_at) "
+                        "SELECT id, event_id, instrument_id, COALESCE(slot_index, 1), musician_id, "
+                        "notified_at, COALESCE(rsvp_status, 'pending'), rsvp_responded_at, "
+                        "created_at, updated_at FROM band_event_assignments"
+                    )
+                )
+                connection.execute(text("DROP TABLE band_event_assignments"))
+                connection.execute(
+                    text("ALTER TABLE band_event_assignments_new RENAME TO band_event_assignments")
+                )
 
 
 

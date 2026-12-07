@@ -198,7 +198,8 @@ Abre <http://localhost:4200> → serás redirigido a `/login`.
 | `UPLOAD_DIR` | ❌ | `./audio_uploads` | Directorio de almacenamiento de audio |
 | `MAX_UPLOAD_SIZE` | ❌ | `52428800` | Tamaño máx. de subida en bytes (50 MB) |
 | `LOG_LEVEL` | ❌ | `INFO` | Nivel de logging (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
-| `EMAIL_MODE` | ❌ | `preview` | `preview` registra los correos en consola; `smtp` envía convocatorias reales |
+| `EMAIL_MODE` | ❌ | `preview` | `preview` (consola), `smtp` (SMTP directo) o `brevo` (API HTTPS, recomendado en Render) |
+| `BREVO_API_KEY` | ❌ | — | API Key de Brevo (`xkeysib-...`) cuando `EMAIL_MODE=brevo` |
 | `SMTP_HOST` | ❌ | — | Servidor SMTP (necesario con `EMAIL_MODE=smtp`) |
 | `SMTP_PORT` | ❌ | `587` | Puerto SMTP |
 | `SMTP_USERNAME` | ❌ | — | Usuario SMTP (opcional si el servidor no requiere auth) |
@@ -220,7 +221,11 @@ Redirige `/api/*` a `http://localhost:8000` durante `ng serve`.
 
 ### Autenticación
 ```
-POST   /api/auth/token          # OAuth2 password flow (username/password)
+POST   /api/auth/token          # OAuth2 password flow (username/password, devuelve role)
+GET    /api/auth/users          # Listar usuarios (bandleader)
+POST   /api/auth/users          # Crear usuario (bandleader)
+PUT    /api/auth/users/{id}     # Editar rol / estado / contraseña (bandleader)
+DELETE /api/auth/users/{id}     # Eliminar usuario (bandleader)
 ```
 
 ### Estado

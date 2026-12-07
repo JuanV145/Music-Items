@@ -15,6 +15,7 @@ export class DawProjectDialogComponent {
   @Input() currentProjectId?: number;
   @Input() loading = false;
   @Input() busy = false;
+  @Input() canModify = true;
   @Input() error = '';
 
   @Output() opened = new EventEmitter<ProjectResponse>();

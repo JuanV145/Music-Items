@@ -1,4 +1,5 @@
 import html
+import json
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
@@ -58,6 +59,22 @@ def _instruments_for_ids(db: Session, instrument_ids: List[int]) -> List[BandIns
 
     by_id = {instrument.id: instrument for instrument in instruments}
     return [by_id[instrument_id] for instrument_id in unique_ids]
+
+
+def _normalize_quantities(
+    instruments: List[BandInstrument],
+    raw_quantities: Optional[dict[int, int]],
+) -> str:
+    source = raw_quantities or {}
+    cleaned: dict[str, int] = {}
+    for instrument in instruments:
+        raw_val = source.get(instrument.id, 1)
+        try:
+            qty = int(raw_val)
+        except (TypeError, ValueError):
+            qty = 1
+        cleaned[str(instrument.id)] = max(1, min(qty, 20))
+    return json.dumps(cleaned)
 
 
 def _get_event(db: Session, event_id: int) -> BandEvent:
@@ -227,6 +244,7 @@ def create_band_event(
         name=payload.name,
         event_date=payload.event_date,
         event_time=payload.event_time,
+        slot_quantities=_normalize_quantities(instruments, payload.instrument_quantities),
         instruments=instruments,
     )
     db.add(event)
@@ -263,9 +281,16 @@ def update_band_event(
         if not instruments:
             raise HTTPException(status_code=400, detail="Una fecha necesita al menos un instrumento")
         event.instruments = instruments
-        allowed_instruments = {instrument.id for instrument in instruments}
+
+    if "instrument_ids" in changes or "instrument_quantities" in changes:
+        merged_quantities = event.get_instrument_quantities()
+        if changes.get("instrument_quantities") is not None:
+            merged_quantities.update(changes["instrument_quantities"])
+        event.slot_quantities = _normalize_quantities(event.instruments, merged_quantities)
+        allowed_quantities = event.get_instrument_quantities()
         for assignment in list(event.assignments):
-            if assignment.instrument_id not in allowed_instruments:
+            max_slot = allowed_quantities.get(assignment.instrument_id, 0)
+            if (assignment.slot_index or 1) > max_slot:
                 event.assignments.remove(assignment)
 
     db.commit()
@@ -293,32 +318,39 @@ def replace_band_assignments(
     current_user: User = Depends(require_bandleader),
 ):
     event = _get_event(db, event_id)
-    allowed_instruments = {instrument.id for instrument in event.instruments}
-    seen_instruments: set[int] = set()
-    prepared: list[tuple[int, int]] = []
+    allowed_quantities = event.get_instrument_quantities()
+    seen_slots: set[tuple[int, int]] = set()
+    prepared: list[tuple[int, int, int]] = []
 
     for item in payload.assignments:
-        if item.instrument_id not in allowed_instruments:
+        if item.instrument_id not in allowed_quantities:
             raise HTTPException(
                 status_code=400,
                 detail="El instrumento no forma parte de esta fecha",
             )
-        if item.instrument_id in seen_instruments:
+        if item.slot_index < 1 or item.slot_index > allowed_quantities[item.instrument_id]:
             raise HTTPException(
                 status_code=400,
-                detail="Un instrumento solo puede tener una persona asignada",
+                detail="Ese puesto excede la cantidad configurada para el instrumento",
+            )
+        slot_key = (item.instrument_id, item.slot_index)
+        if slot_key in seen_slots:
+            raise HTTPException(
+                status_code=400,
+                detail="Ese puesto ya tiene una persona asignada",
             )
         _get_musician(db, item.musician_id)
-        seen_instruments.add(item.instrument_id)
-        prepared.append((item.instrument_id, item.musician_id))
+        seen_slots.add(slot_key)
+        prepared.append((item.instrument_id, item.slot_index, item.musician_id))
 
     event.assignments.clear()
     db.flush()
 
-    for instrument_id, musician_id in prepared:
+    for instrument_id, slot_index, musician_id in prepared:
         event.assignments.append(
             BandEventAssignment(
                 instrument_id=instrument_id,
+                slot_index=slot_index,
                 musician_id=musician_id,
             )
         )

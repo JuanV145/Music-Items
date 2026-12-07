@@ -19,6 +19,7 @@ export type BandRsvpStatus = 'pending' | 'confirmed' | 'declined';
 export interface BandAssignment {
   id: number;
   event_id: number;
+  slot_index?: number;
   instrument: BandInstrument;
   musician: BandMusician;
   notified_at?: string | null;
@@ -33,6 +34,7 @@ export interface BandEvent {
   event_time: string;
   last_notified_at?: string | null;
   instruments: BandInstrument[];
+  instrument_quantities?: Record<string, number>;
   assignments: BandAssignment[];
   created_at?: string | null;
   updated_at?: string | null;
@@ -72,6 +74,7 @@ export interface EventPayload {
   event_date: string;
   event_time: string;
   instrument_ids: number[];
+  instrument_quantities?: Record<string, number>;
 }
 
 export type AppUserRole = 'bandleader' | 'user';

@@ -8,10 +8,12 @@ import {
   Inject,
   NgZone,
   OnDestroy,
+  Optional,
   ViewChild
 } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../core/auth/auth.service';
 import { DawService, LoadedTrackPitch } from './services/daw.service';
 import { DawPitchService } from './services/daw-pitch.service';
 import { DawProjectService, ProjectMeta, TrackMeta } from './services/daw-project.service';
@@ -79,7 +81,12 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
   get canUndo(): boolean { return this.dawService.canUndo; }
   get canRedo(): boolean { return this.dawService.canRedo; }
 
+  get canSaveProjects(): boolean {
+    return this.auth?.isBandleader() ?? true;
+  }
+
   get projectStateLabel(): string {
+    if (!this.canSaveProjects) return 'Solo lectura';
     if (this.projectError) return this.projectError;
     if (this.isSavingProject) return 'Guardando…';
     if (this.isLoadingProject) return 'Abriendo proyecto…';
@@ -204,7 +211,8 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
     @Inject(DOCUMENT) private readonly document: Document,
     private readonly cdr: ChangeDetectorRef,
     private readonly ngZone: NgZone,
-    private readonly projectService: DawProjectService
+    private readonly projectService: DawProjectService,
+    @Optional() private readonly auth?: AuthService,
   ) {
     this.masterVolume = this.state.masterVolume ?? 0.8;
     this.dawService.setMasterVolume(this.masterVolume);
@@ -388,6 +396,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
    * En modo `silent` (autoguardado) no muestra alertas: el error queda en `autosaveError`.
    */
   async saveProject(options: { silent?: boolean } = {}): Promise<boolean> {
+    if (!this.canSaveProjects) return false;
     const silent = options.silent === true;
     if (this.isSavingProject || this.isLoadingProject) return false;
     if (this.pitchProcessing) {
@@ -585,7 +594,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
   }
 
   async deleteProject(project: ProjectResponse): Promise<void> {
-    if (this.projectBusy) return;
+    if (!this.canSaveProjects || this.projectBusy) return;
     if (!this.win.confirm(`¿Eliminar el proyecto "${project.name}"? Esta acción no se puede deshacer.`)) return;
 
     this.projectBusy = true;
@@ -676,7 +685,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
 
   /** Programa un guardado silencioso tras el debounce; cada edición lo reinicia. */
   private scheduleAutosave(): void {
-    if (this.destroyed || this.autosaveSuspended || this.projectConflict) return;
+    if (!this.canSaveProjects || this.destroyed || this.autosaveSuspended || this.projectConflict) return;
     this.autosavePending = true;
     this.clearAutosaveTimer();
     this.clearAutosaveRetryTimer();

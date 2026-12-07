@@ -386,3 +386,48 @@ def test_rsvp_endpoint_updates_assignment_status_and_rejects_invalid_token(bands
 
     refreshed = client.get(f"/api/bands/events/{event['id']}", headers=headers).json()
     assert refreshed["assignments"][0]["rsvp_status"] == "declined"
+
+
+def test_event_supports_multiple_slots_per_instrument(bands_client):
+    client, _, headers = bands_client
+    instruments = client.get("/api/bands/instruments/", headers=headers).json()
+    juan = client.get("/api/bands/musicians/", headers=headers).json()[0]
+    guitar = next(item for item in instruments if item["name"] == "Guitarra eléctrica")
+    coro = next(item for item in instruments if item["name"] == "Coro")
+
+    ana = client.post(
+        "/api/bands/musicians/",
+        headers=headers,
+        json={"name": "Ana", "email": "ana@example.com", "instrument_ids": [guitar["id"]]},
+    ).json()
+
+    event = client.post(
+        "/api/bands/events/",
+        headers=headers,
+        json={
+            "name": "Domingo especial",
+            "event_date": "2027-05-10",
+            "event_time": "10:00",
+            "instrument_ids": [guitar["id"], coro["id"]],
+            "instrument_quantities": {str(guitar["id"]): 2, str(coro["id"]): 4},
+        },
+    ).json()
+
+    assert event["instrument_quantities"][str(guitar["id"])] == 2
+    assert event["instrument_quantities"][str(coro["id"])] == 4
+
+    updated = client.put(
+        f"/api/bands/events/{event['id']}/assignments",
+        headers=headers,
+        json={
+            "assignments": [
+                {"instrument_id": guitar["id"], "slot_index": 1, "musician_id": juan["id"]},
+                {"instrument_id": guitar["id"], "slot_index": 2, "musician_id": ana["id"]},
+                {"instrument_id": coro["id"], "slot_index": 1, "musician_id": juan["id"]},
+            ]
+        },
+    )
+    assert updated.status_code == 200
+    assignments = updated.json()["assignments"]
+    assert len(assignments) == 3
+    assert [a["slot_index"] for a in assignments] == [1, 2, 1]

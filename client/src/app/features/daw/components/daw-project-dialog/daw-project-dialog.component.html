@@ -14,10 +14,14 @@
     </header>
 
     <div class="project-modal-actions">
-      <button type="button" class="btn btn-primary" (click)="created.emit()" [disabled]="busy">
-        ＋ Proyecto nuevo
-      </button>
-      <span class="project-hint">Guarda con 💾 Guardar para conservar pistas y pitch.</span>
+      @if (canModify) {
+        <button type="button" class="btn btn-primary" (click)="created.emit()" [disabled]="busy">
+          ＋ Proyecto nuevo
+        </button>
+        <span class="project-hint">Guarda con 💾 Guardar para conservar pistas y pitch.</span>
+      } @else {
+        <span class="project-hint">Puedes abrir y reproducir los proyectos del estudio (solo lectura).</span>
+      }
     </div>
 
     @if (error) {
@@ -51,16 +55,18 @@
               @if (project.id === currentProjectId) {
                 <span class="current-badge">Abierto</span>
               }
-              <button
-                type="button"
-                class="btn btn-danger"
-                (click)="removed.emit(project)"
-                [disabled]="busy"
-                [attr.aria-label]="'Eliminar ' + project.name"
-                title="Eliminar proyecto"
-              >
-                🗑
-              </button>
+              @if (canModify) {
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  (click)="removed.emit(project)"
+                  [disabled]="busy"
+                  [attr.aria-label]="'Eliminar ' + project.name"
+                  title="Eliminar proyecto"
+                >
+                  🗑
+                </button>
+              }
             </div>
           </li>
         }

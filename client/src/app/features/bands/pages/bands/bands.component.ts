@@ -27,7 +27,10 @@ interface PendingDelete {
 }
 
 interface FormationSlot {
+  key: string;
   instrument: BandInstrument;
+  slotIndex: number;
+  totalForInstrument: number;
   musician: BandMusician | null;
 }
 
@@ -65,10 +68,11 @@ export class BandsComponent implements OnInit, OnDestroy {
   readonly eventDate = signal(this.today());
   readonly eventTime = signal('19:00');
   readonly eventInstrumentIds = signal<Set<number>>(new Set());
+  readonly eventInstrumentQuantities = signal<Record<number, number>>({});
   readonly eventFormError = signal('');
   readonly eventSaving = signal(false);
 
-  readonly assignmentDraft = signal<Record<number, number | null>>({});
+  readonly assignmentDraft = signal<Record<string, number | null>>({});
   readonly assignmentsDirty = signal(false);
   readonly assignmentsSaving = signal(false);
 
@@ -104,13 +108,24 @@ export class BandsComponent implements OnInit, OnDestroy {
     if (!event) return [];
 
     const draft = this.assignmentDraft();
-    return event.instruments.map((instrument) => {
-      const musicianId = draft[instrument.id];
-      return {
-        instrument,
-        musician: this.musicians().find((musician) => musician.id === musicianId) ?? null,
-      };
-    });
+    const quantities = event.instrument_quantities ?? {};
+    const slots: FormationSlot[] = [];
+
+    for (const instrument of event.instruments) {
+      const total = Math.max(1, quantities[String(instrument.id)] ?? 1);
+      for (let slotIndex = 1; slotIndex <= total; slotIndex++) {
+        const key = this.slotKey(instrument.id, slotIndex);
+        const musicianId = draft[key] ?? null;
+        slots.push({
+          key,
+          instrument,
+          slotIndex,
+          totalForInstrument: total,
+          musician: this.musicians().find((musician) => musician.id === musicianId) ?? null,
+        });
+      }
+    }
+    return slots;
   });
 
   readonly assignedCount = computed(
@@ -369,7 +384,12 @@ export class BandsComponent implements OnInit, OnDestroy {
     this.eventName.set('');
     this.eventDate.set(this.today());
     this.eventTime.set('19:00');
+    const defaultQuantities: Record<number, number> = {};
+    for (const instrument of this.instruments()) {
+      defaultQuantities[instrument.id] = 1;
+    }
     this.eventInstrumentIds.set(new Set(this.instruments().map((instrument) => instrument.id)));
+    this.eventInstrumentQuantities.set(defaultQuantities);
     this.eventFormError.set('');
     this.eventDialogOpen.set(true);
   }
@@ -381,6 +401,16 @@ export class BandsComponent implements OnInit, OnDestroy {
 
   isEventInstrumentSelected(instrumentId: number): boolean {
     return this.eventInstrumentIds().has(instrumentId);
+  }
+
+  eventInstrumentQuantity(instrumentId: number): number {
+    return this.eventInstrumentQuantities()[instrumentId] ?? 1;
+  }
+
+  adjustEventInstrumentQuantity(instrumentId: number, delta: number): void {
+    const current = this.eventInstrumentQuantity(instrumentId);
+    const next = Math.max(1, Math.min(20, current + delta));
+    this.eventInstrumentQuantities.update((map) => ({ ...map, [instrumentId]: next }));
   }
 
   toggleEventInstrument(instrumentId: number, event: Event): void {
@@ -406,6 +436,11 @@ export class BandsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const quantities: Record<string, number> = {};
+    for (const id of instrumentIds) {
+      quantities[String(id)] = this.eventInstrumentQuantity(id);
+    }
+
     this.eventSaving.set(true);
     this.eventFormError.set('');
     try {
@@ -414,6 +449,7 @@ export class BandsComponent implements OnInit, OnDestroy {
         event_date: this.eventDate(),
         event_time: this.eventTime(),
         instrument_ids: instrumentIds,
+        instrument_quantities: quantities,
       });
       this.events.update((events) => this.sortEvents([...events, created]));
       this.selectEvent(created);
@@ -431,17 +467,42 @@ export class BandsComponent implements OnInit, OnDestroy {
     this.resetDraft(event);
   }
 
-  assignmentFor(instrumentId: number): number | null {
-    return this.assignmentDraft()[instrumentId] ?? null;
+  slotKey(instrumentId: number, slotIndex: number): string {
+    return `${instrumentId}:${slotIndex}`;
   }
 
-  rsvpStatusFor(instrumentId: number, musicianId: number): 'pending' | 'confirmed' | 'declined' {
+  slotLabel(slot: FormationSlot): string {
+    return slot.totalForInstrument > 1
+      ? `${slot.instrument.name} #${slot.slotIndex}`
+      : slot.instrument.name;
+  }
+
+  eventTotalSlots(event: BandEvent): number {
+    const quantities = event.instrument_quantities ?? {};
+    return event.instruments.reduce(
+      (sum, instrument) => sum + Math.max(1, quantities[String(instrument.id)] ?? 1),
+      0,
+    );
+  }
+
+  assignmentFor(instrumentId: number, slotIndex = 1): number | null {
+    return this.assignmentDraft()[this.slotKey(instrumentId, slotIndex)] ?? null;
+  }
+
+  rsvpStatusFor(
+    instrumentId: number,
+    musicianId: number,
+    slotIndex = 1,
+  ): 'pending' | 'confirmed' | 'declined' {
     const event = this.selectedEvent();
     if (!event) {
       return 'pending';
     }
     const match = event.assignments.find(
-      (item) => item.instrument.id === instrumentId && item.musician.id === musicianId,
+      (item) =>
+        item.instrument.id === instrumentId &&
+        item.musician.id === musicianId &&
+        (item.slot_index ?? 1) === slotIndex,
     );
     return match?.rsvp_status ?? 'pending';
   }
@@ -460,10 +521,36 @@ export class BandsComponent implements OnInit, OnDestroy {
     return Array.from(names);
   }
 
-  setAssignment(instrumentId: number, value: string | number | null): void {
+  setAssignment(instrumentId: number, slotIndex: number, value: string | number | null): void {
     const musicianId = value === null || value === '' ? null : Number(value);
-    this.assignmentDraft.update((draft) => ({ ...draft, [instrumentId]: musicianId }));
+    const key = this.slotKey(instrumentId, slotIndex);
+    this.assignmentDraft.update((draft) => ({ ...draft, [key]: musicianId }));
     this.assignmentsDirty.set(true);
+  }
+
+  async changeSlotQuantity(instrumentId: number, delta: number): Promise<void> {
+    const event = this.selectedEvent();
+    if (!event || this.assignmentsSaving()) return;
+
+    const currentQuantities = { ...(event.instrument_quantities ?? {}) };
+    const currentQty = Math.max(1, currentQuantities[String(instrumentId)] ?? 1);
+    const nextQty = Math.max(1, Math.min(20, currentQty + delta));
+    if (nextQty === currentQty) return;
+
+    currentQuantities[String(instrumentId)] = nextQty;
+    this.assignmentsSaving.set(true);
+    try {
+      const updated = await this.bandService.updateEvent(event.id, {
+        instrument_quantities: currentQuantities,
+      });
+      this.replaceEvent(updated);
+      this.selectEvent(updated);
+      this.showToast('Cantidad de puestos actualizada.');
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.assignmentsSaving.set(false);
+    }
   }
 
   eligibleMusicians(instrumentId: number): BandMusician[] {
@@ -487,11 +574,14 @@ export class BandsComponent implements OnInit, OnDestroy {
     const event = this.selectedEvent();
     if (!event || !this.assignmentsDirty() || this.assignmentsSaving()) return;
 
-    const assignments: BandAssignmentPayload[] = Object.entries(this.assignmentDraft())
-      .filter(([, musicianId]) => musicianId !== null)
-      .map(([instrumentId, musicianId]) => ({
-        instrument_id: Number(instrumentId),
-        musician_id: musicianId as number,
+    const assignments: BandAssignmentPayload[] = this.draftFormation()
+      .filter((slot) => slot.musician !== null)
+      .map((slot) => ({
+        instrument_id: slot.instrument.id,
+        musician_id: slot.musician!.id,
+        ...(slot.totalForInstrument > 1 || slot.slotIndex > 1
+          ? { slot_index: slot.slotIndex }
+          : {}),
       }));
 
     this.assignmentsSaving.set(true);
@@ -657,12 +747,17 @@ export class BandsComponent implements OnInit, OnDestroy {
   }
 
   private resetDraft(event: BandEvent | null): void {
-    const draft: Record<number, number | null> = {};
+    const draft: Record<string, number | null> = {};
+    const quantities = event?.instrument_quantities ?? {};
     for (const instrument of event?.instruments ?? []) {
-      draft[instrument.id] = null;
+      const total = Math.max(1, quantities[String(instrument.id)] ?? 1);
+      for (let slotIndex = 1; slotIndex <= total; slotIndex++) {
+        draft[this.slotKey(instrument.id, slotIndex)] = null;
+      }
     }
     for (const assignment of event?.assignments ?? []) {
-      draft[assignment.instrument.id] = assignment.musician.id;
+      const key = this.slotKey(assignment.instrument.id, assignment.slot_index ?? 1);
+      draft[key] = assignment.musician.id;
     }
     this.assignmentDraft.set(draft);
     this.assignmentsDirty.set(false);
