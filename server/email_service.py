@@ -340,12 +340,12 @@ def _send_one(item: NotificationEmail, config: EmailConfig) -> NotificationEmail
     if item.html_body:
         message.add_alternative(item.html_body, subtype="html")
 
-    if config.use_ssl:
-        smtp = smtplib.SMTP_SSL(config.host, config.port, timeout=15)
-    else:
-        smtp = smtplib.SMTP(config.host, config.port, timeout=15)
-
     try:
+        if config.use_ssl:
+            smtp = smtplib.SMTP_SSL(config.host, config.port, timeout=15)
+        else:
+            smtp = smtplib.SMTP(config.host, config.port, timeout=15)
+
         with smtp:
             smtp.ehlo()
             if config.use_tls and not config.use_ssl:
