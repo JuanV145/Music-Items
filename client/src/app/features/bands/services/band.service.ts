@@ -2,13 +2,16 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  AppUser,
   BandEvent,
   BandInstrument,
   BandMusician,
   BandNotificationPreview,
   BandNotificationResult,
+  CreateUserPayload,
   EventPayload,
   MusicianPayload,
+  UpdateUserPayload,
 } from '../models/band.models';
 
 export interface BandAssignmentPayload {
@@ -91,5 +94,22 @@ export class BandService {
     return firstValueFrom(
       this.http.post<BandNotificationResult>(`${this.apiUrl}/events/${eventId}/notifications`, {}),
     );
+  }
+
+  async listUsers(): Promise<AppUser[]> {
+    const users = await firstValueFrom(this.http.get<AppUser[]>('/api/auth/users'));
+    return users ?? [];
+  }
+
+  createUser(payload: CreateUserPayload): Promise<AppUser> {
+    return firstValueFrom(this.http.post<AppUser>('/api/auth/users', payload));
+  }
+
+  updateUser(userId: number, payload: UpdateUserPayload): Promise<AppUser> {
+    return firstValueFrom(this.http.put<AppUser>(`/api/auth/users/${userId}`, payload));
+  }
+
+  async deleteUser(userId: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/auth/users/${userId}`));
   }
 }

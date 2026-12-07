@@ -55,6 +55,17 @@
         Fechas y formación
         <span class="tab-count">{{ events().length }}</span>
       </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'usuarios'"
+        [class.is-active]="activeTab() === 'usuarios'"
+        (click)="setTab('usuarios')"
+      >
+        <span class="tab-index">03</span>
+        Usuarios y accesos
+        <span class="tab-count">{{ users().length }}</span>
+      </button>
     </nav>
   </header>
 
@@ -197,7 +208,7 @@
         </footer>
       }
     </section>
-  } @else {
+  } @else if (activeTab() === 'fechas') {
     <div class="events-layout">
       <aside class="band-card event-list-card" aria-labelledby="events-title">
         <header class="card-head compact">
@@ -415,6 +426,136 @@
         }
       </section>
     </div>
+  } @else {
+    <section class="band-card matrix-card" aria-labelledby="users-title">
+      <header class="card-head">
+        <div>
+          <span class="card-index">03 / ACCESOS</span>
+          <h2 id="users-title">Usuarios de la aplicación</h2>
+          <p>
+            Crea cuentas para tu equipo directamente en la base de datos y define quién es
+            <strong>bandleader</strong> (acceso total) o <strong>user</strong> (solo Inicio,
+            Canciones, Tempo y Estudio).
+          </p>
+        </div>
+      </header>
+
+      <form class="instrument-bar" (submit)="createUserAccount($event)">
+        <div class="instrument-field">
+          <label for="newUserName">Usuario</label>
+          <input
+            id="newUserName"
+            name="newUserName"
+            type="text"
+            required
+            maxlength="150"
+            autocomplete="off"
+            placeholder="Nombre de usuario"
+            [ngModel]="newUserName()"
+            (ngModelChange)="newUserName.set($event)"
+          />
+        </div>
+        <div class="instrument-field">
+          <label for="newUserEmail">Correo (opcional)</label>
+          <input
+            id="newUserEmail"
+            name="newUserEmail"
+            type="email"
+            maxlength="255"
+            autocomplete="off"
+            placeholder="correo@ejemplo.com"
+            [ngModel]="newUserEmail()"
+            (ngModelChange)="newUserEmail.set($event)"
+          />
+        </div>
+        <div class="instrument-field">
+          <label for="newUserPassword">Contraseña</label>
+          <input
+            id="newUserPassword"
+            name="newUserPassword"
+            type="password"
+            required
+            minlength="4"
+            maxlength="128"
+            autocomplete="new-password"
+            placeholder="Mínimo 4 caracteres"
+            [ngModel]="newUserPassword()"
+            (ngModelChange)="newUserPassword.set($event)"
+          />
+        </div>
+        <div class="instrument-field">
+          <label for="newUserRole">Rol</label>
+          <select
+            id="newUserRole"
+            name="newUserRole"
+            class="slot-select"
+            [ngModel]="newUserRole()"
+            (ngModelChange)="newUserRole.set($event)"
+          >
+            <option value="user">Usuario (Inicio, Canciones, Tempo, Estudio)</option>
+            <option value="bandleader">Bandleader (Acceso completo)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" [disabled]="userSaving()">
+          {{ userSaving() ? 'Creando…' : '＋ Crear usuario' }}
+        </button>
+      </form>
+
+      <div class="matrix-scroll">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th scope="col" class="sticky-col">Usuario</th>
+              <th scope="col">Rol</th>
+              <th scope="col" class="actions-col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr>
+                <th scope="row" class="sticky-col musician-cell">
+                  <span class="avatar" aria-hidden="true">{{
+                    user.username.charAt(0).toUpperCase()
+                  }}</span>
+                  <span class="musician-copy">
+                    <strong>{{ user.username }}</strong>
+                    <span>{{ user.email }}</span>
+                  </span>
+                </th>
+                <td>
+                  <span class="rsvp-badge" [class.is-confirmed]="user.role === 'bandleader'" [class.is-pending]="user.role !== 'bandleader'">
+                    {{ user.role === 'bandleader' ? 'Bandleader' : 'Usuario' }}
+                  </span>
+                </td>
+                <td class="actions-col">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="userUpdatingIds().has(user.id)"
+                    (click)="toggleUserRole(user)"
+                  >
+                    {{ user.role === 'bandleader' ? 'Pasar a Usuario' : 'Hacer Bandleader' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn is-danger"
+                    (click)="askDelete('user', user.id, user.username)"
+                  >
+                    Eliminar
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td class="matrix-empty" colspan="3">
+                  No hay usuarios cargados todavía.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
   }
 </div>
 
@@ -714,14 +855,22 @@
     >
       <span class="confirm-mark" aria-hidden="true">!</span>
       <h2 id="confirm-delete-title">
-        {{ pending.kind === 'musician' ? 'Eliminar músico' : 'Eliminar fecha' }}
+        {{
+          pending.kind === 'musician'
+            ? 'Eliminar músico'
+            : pending.kind === 'event'
+              ? 'Eliminar fecha'
+              : 'Eliminar usuario'
+        }}
       </h2>
       <p>
         ¿Seguro que quieres eliminar «{{ pending.name }}»?
         @if (pending.kind === 'musician') {
           También se quitará de las formaciones en las que esté asignado.
-        } @else {
+        } @else if (pending.kind === 'event') {
           Se borrarán las asignaciones de esta fecha.
+        } @else {
+          Esta persona ya no podrá iniciar sesión en la aplicación.
         }
       </p>
       <footer class="modal-actions">

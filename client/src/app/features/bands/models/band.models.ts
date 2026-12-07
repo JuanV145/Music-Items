@@ -73,3 +73,29 @@ export interface EventPayload {
   event_time: string;
   instrument_ids: number[];
 }
+
+export type AppUserRole = 'bandleader' | 'user';
+
+export interface AppUser {
+  id: number;
+  username: string;
+  email: string;
+  role: AppUserRole;
+  is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface CreateUserPayload {
+  username: string;
+  email?: string;
+  password: string;
+  role: AppUserRole;
+}
+
+export interface UpdateUserPayload {
+  role?: AppUserRole;
+  is_active?: boolean;
+  password?: string;
+  email?: string;
+}

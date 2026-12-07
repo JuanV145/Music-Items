@@ -332,6 +332,43 @@ h1 em {
   gap: 0.42rem;
 }
 
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap input {
+  padding-right: 3rem;
+}
+
+.toggle-password {
+  position: absolute;
+  right: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
+}
+
+.toggle-password:hover {
+  color: var(--text);
+  background: rgba(167, 139, 250, 0.14);
+}
+
+.toggle-password svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
 label {
   color: var(--text-dim);
   font-family: var(--font-mono);

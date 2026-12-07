@@ -2,6 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import {
+  AppUser,
+  AppUserRole,
   BandEvent,
   BandInstrument,
   BandMusician,
@@ -10,7 +12,7 @@ import {
 } from '../../models/band.models';
 import { BandAssignmentPayload, BandService } from '../../services/band.service';
 
-type BandTab = 'musicos' | 'fechas';
+type BandTab = 'musicos' | 'fechas' | 'usuarios';
 type ToastKind = 'ok' | 'error';
 
 interface ToastMessage {
@@ -19,7 +21,7 @@ interface ToastMessage {
 }
 
 interface PendingDelete {
-  kind: 'musician' | 'event';
+  kind: 'musician' | 'event' | 'user';
   id: number;
   name: string;
 }
@@ -79,6 +81,14 @@ export class BandsComponent implements OnInit, OnDestroy {
 
   readonly pendingDelete = signal<PendingDelete | null>(null);
   readonly deleteSaving = signal(false);
+
+  readonly users = signal<AppUser[]>([]);
+  readonly newUserName = signal('');
+  readonly newUserEmail = signal('');
+  readonly newUserPassword = signal('');
+  readonly newUserRole = signal<AppUserRole>('user');
+  readonly userSaving = signal(false);
+  readonly userUpdatingIds = signal<Set<number>>(new Set());
 
   readonly selectedEvent = computed(() => {
     const selectedId = this.selectedEventId();
@@ -145,6 +155,9 @@ export class BandsComponent implements OnInit, OnDestroy {
       this.musicians.set(this.sortMusicians(musicians));
       this.events.set(this.sortEvents(events));
       this.selectNearestEvent();
+      if (typeof this.bandService.listUsers === 'function') {
+        void this.loadUsers();
+      }
     } catch (error) {
       this.loadError.set(this.errorMessage(error));
     } finally {
@@ -156,6 +169,71 @@ export class BandsComponent implements OnInit, OnDestroy {
     this.activeTab.set(tab);
     if (tab === 'fechas' && this.selectedEventId() === null) {
       this.selectNearestEvent();
+    }
+    if (tab === 'usuarios' && !this.users().length && typeof this.bandService.listUsers === 'function') {
+      void this.loadUsers();
+    }
+  }
+
+  async loadUsers(): Promise<void> {
+    try {
+      const users = await this.bandService.listUsers();
+      this.users.set(users);
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    }
+  }
+
+  async createUserAccount(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.userSaving()) return;
+
+    const username = this.newUserName().trim();
+    const email = this.newUserEmail().trim();
+    const password = this.newUserPassword();
+    if (!username || password.length < 4) {
+      this.showToast('Indica un nombre de usuario y una contraseña de al menos 4 caracteres.', 'error');
+      return;
+    }
+
+    this.userSaving.set(true);
+    try {
+      const created = await this.bandService.createUser({
+        username,
+        ...(email ? { email } : {}),
+        password,
+        role: this.newUserRole(),
+      });
+      this.users.update((list) =>
+        [...list, created].sort((a, b) => a.username.localeCompare(b.username, 'es')),
+      );
+      this.newUserName.set('');
+      this.newUserEmail.set('');
+      this.newUserPassword.set('');
+      this.newUserRole.set('user');
+      this.showToast(`Usuario creado: ${created.username}`);
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.userSaving.set(false);
+    }
+  }
+
+  async toggleUserRole(user: AppUser): Promise<void> {
+    const nextRole: AppUserRole = user.role === 'bandleader' ? 'user' : 'bandleader';
+    this.userUpdatingIds.update((ids) => new Set(ids).add(user.id));
+    try {
+      const updated = await this.bandService.updateUser(user.id, { role: nextRole });
+      this.users.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+      this.showToast(`Rol actualizado para ${updated.username}: ${updated.role}`);
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.userUpdatingIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(user.id);
+        return next;
+      });
     }
   }
 
@@ -511,11 +589,15 @@ export class BandsComponent implements OnInit, OnDestroy {
         );
         this.showToast(`Músico eliminado: ${pending.name}`);
         await this.refreshEvents();
-      } else {
+      } else if (pending.kind === 'event') {
         await this.bandService.deleteEvent(pending.id);
         this.events.update((events) => events.filter((event) => event.id !== pending.id));
         if (this.selectedEventId() === pending.id) this.selectNearestEvent();
         this.showToast(`Fecha eliminada: ${pending.name}`);
+      } else {
+        await this.bandService.deleteUser(pending.id);
+        this.users.update((users) => users.filter((user) => user.id !== pending.id));
+        this.showToast(`Usuario eliminado: ${pending.name}`);
       }
       this.pendingDelete.set(null);
     } catch (error) {

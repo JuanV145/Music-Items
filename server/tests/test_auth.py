@@ -145,3 +145,57 @@ def test_inactive_user_cannot_log_in_or_use_an_existing_token(monkeypatch):
         assert error.value.status_code == 401
     finally:
         db.close()
+
+
+def test_bandleader_can_manage_users_and_user_role_is_forbidden(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-secret-key-that-is-long-enough")
+    db = make_test_session()
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[dependencies.get_db] = lambda: db
+    try:
+        leader = auth.provision_admin(
+            db,
+            username="Juan Vianchá",
+            password="secret",
+            email="juan@example.test",
+        )
+        client = TestClient(app)
+
+        leader_token = client.post(
+            "/api/auth/token",
+            data={"username": "Juan Vianchá", "password": "secret"},
+        ).json()["access_token"]
+        leader_headers = {"Authorization": f"Bearer {leader_token}"}
+
+        created = client.post(
+            "/api/auth/users",
+            headers=leader_headers,
+            json={"username": "Luisa", "password": "luchis", "role": "user"},
+        )
+        assert created.status_code == 200
+        luisa = created.json()
+        assert luisa["username"] == "Luisa"
+        assert luisa["role"] == "user"
+
+        luisa_token = client.post(
+            "/api/auth/token",
+            data={"username": "Luisa", "password": "luchis"},
+        ).json()["access_token"]
+        assert (
+            client.get("/api/auth/users", headers={"Authorization": f"Bearer {luisa_token}"}).status_code
+            == 403
+        )
+
+        promoted = client.put(
+            f"/api/auth/users/{luisa['id']}",
+            headers=leader_headers,
+            json={"role": "bandleader"},
+        )
+        assert promoted.status_code == 200
+        assert promoted.json()["role"] == "bandleader"
+
+        assert client.delete(f"/api/auth/users/{leader.id}", headers=leader_headers).status_code == 400
+        assert client.delete(f"/api/auth/users/{luisa['id']}", headers=leader_headers).status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

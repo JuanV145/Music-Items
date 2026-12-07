@@ -11,8 +11,9 @@ import { AuthService } from '../../../../core/auth/auth.service';
   styleUrl: './login.component.scss',
 })
 export class LoginComponent {
-  username = 'ADMIN';
+  username = '';
   password = '';
+  showPassword = false;
   errorMessage = '';
   isSubmitting = false;
 
