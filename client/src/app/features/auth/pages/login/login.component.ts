@@ -24,11 +24,12 @@ export class LoginComponent {
   ) {}
 
   submit(): void {
-    if (this.isSubmitting || !this.username.trim() || !this.password) return;
+    const username = this.username.replace(/\s+/g, ' ').trim();
+    if (this.isSubmitting || !username || !this.password) return;
 
     this.errorMessage = '';
     this.isSubmitting = true;
-    this.auth.login(this.username.trim(), this.password).subscribe({
+    this.auth.login(username, this.password).subscribe({
       next: () => {
         this.isSubmitting = false;
         void this.router.navigateByUrl(this.getReturnUrl());

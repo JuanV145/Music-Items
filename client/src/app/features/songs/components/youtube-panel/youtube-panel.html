@@ -5,13 +5,15 @@
   </div>
 
   <div class="youtube-content">
-    <div class="youtube-controls">
-      <input type="text" [(ngModel)]="youtubeUrl" placeholder="Pega un enlace de YouTube" />
+    @if (!readOnly) {
+      <div class="youtube-controls">
+        <input type="text" [(ngModel)]="youtubeUrl" placeholder="Pega un enlace de YouTube" />
 
-      <button type="button" class="btn btn-primary btn-small" (click)="loadYoutubeVideo()">
-        Cargar
-      </button>
-    </div>
+        <button type="button" class="btn btn-primary btn-small" (click)="loadYoutubeVideo()">
+          Cargar
+        </button>
+      </div>
+    }
 
     <div class="youtube-player">
       @if (videoUrl) {
@@ -21,7 +23,7 @@
       </iframe>
       } @else {
       <div class="youtube-empty">
-        <span>Ingresa un enlace de YouTube para cargar el video.</span>
+        <span>{{ readOnly ? 'Esta canción no tiene video de YouTube.' : 'Ingresa un enlace de YouTube para cargar el video.' }}</span>
       </div>
       }
     </div>

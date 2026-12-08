@@ -1,0 +1,317 @@
+/* ── Área principal de arreglos (Timeline / Regla / Clips) ────────────── */
+
+.timeline-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  background: var(--bg);
+}
+
+.timeline-viewport {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.timeline-content {
+  position: relative;
+  isolation: isolate;
+  background: var(--bg);
+}
+
+/* ── Regla doble: Secciones + Compases ────────────────────────────────── */
+
+.time-ruler {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface);
+  cursor: crosshair;
+  white-space: nowrap;
+
+}
+
+.loop-region-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-top: 2px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  background: rgba(229, 153, 52, 0.14);
+  pointer-events: none;
+}
+
+.ruler-measures {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.time-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.bar-num {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.bar-time {
+  position: absolute;
+  top: 9px;
+  left: 26px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ── Grid y Pistas ────────────────────────────────────────────────────── */
+
+.timeline-grid {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.04);
+
+  &.is-bar {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.timeline-track {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  left: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+
+  &.alt {
+    background: rgba(255, 255, 255, 0.014);
+  }
+
+  &.selected {
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  &.muted {
+    opacity: 0.48;
+  }
+}
+
+.timeline-content:has(.timeline-track.solo) .timeline-track:not(.solo) .audio-clip {
+  opacity: 0.45;
+}
+
+/* ── Clips estilo BandLab (4px radius, color de pista, onda clara) ─────── */
+
+.audio-clip {
+  --clip-color: #4f8ed8;
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  bottom: 5px;
+  min-width: 8px;
+  overflow: hidden;
+  border: 1px solid var(--clip-color);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--clip-color) 24%, #111318);
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &.selected {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+  }
+}
+
+.clip-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 18px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--clip-color) 72%, #0b0c0f);
+  pointer-events: none;
+}
+
+.clip-label {
+  overflow: hidden;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-pitch-tag {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.waveform-canvas {
+  position: absolute;
+  top: 18px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: calc(100% - 18px);
+  pointer-events: none;
+}
+
+.clip-edge {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  opacity: 0;
+
+  &::after {
+    position: absolute;
+    top: 50%;
+    width: 2px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 1px;
+    background: #fff;
+    content: '';
+  }
+}
+
+.audio-clip:hover .clip-edge,
+.audio-clip.selected .clip-edge {
+  opacity: 1;
+}
+
+.clip-edge-left {
+  left: 0;
+
+  &::after {
+    left: 2px;
+  }
+}
+
+.clip-edge-right {
+  right: 0;
+
+  &::after {
+    right: 2px;
+  }
+}
+
+/* ── Playhead continuo y controles de zoom/sección ────────────────────── */
+
+.playhead {
+  position: absolute;
+  z-index: 9;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1.5px;
+  background: var(--accent2);
+  pointer-events: none;
+  will-change: transform;
+
+  span {
+    position: absolute;
+    top: 0;
+    left: -5px;
+    width: 0;
+    height: 0;
+    border-top: 9px solid var(--accent2);
+    border-right: 5.5px solid transparent;
+    border-left: 5.5px solid transparent;
+  }
+}
+
+.timeline-overlay-controls {
+  position: absolute;
+  z-index: 10;
+  top: 4px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 20px;
+    min-width: 22px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface2);
+      color: var(--text);
+    }
+  }
+}
+
+.zoom-readout {
+  min-width: 40px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}

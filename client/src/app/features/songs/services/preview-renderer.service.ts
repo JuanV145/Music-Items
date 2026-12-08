@@ -50,6 +50,8 @@ export class PreviewRendererService {
 
     const sections = this.songParser.parseSong(songText);
     const structure = structText ? this.songParser.parseStructure(structText) : [];
+    const { sections: renderedSections, missingStructure } =
+      this.songParser.buildSectionsForView(songText, structText, view);
 
     const sectionCount = sections.filter(s => s.label).length;
     const lineCount = songText.split('\n').filter(l => l.trim()).length;
@@ -78,50 +80,39 @@ export class PreviewRendererService {
         </div>`;
     }).join('');
 
+    const structureNoticeHTML = missingStructure
+      ? '<div class="structure-notice" role="status">Esta canción no tiene estructura definida</div>'
+      : '';
+
     let gridHTML = '';
-    for (const sec of sections) {
+    for (const sec of renderedSections) {
       if (!sec.label && !sec.blocks.length) continue;
       const ci = this.colorOf(sec.label || 'x');
       const abbrev = this.abbrevOf(sec.label || 'x');
 
       let bodyHTML = '';
-      let hasVisibleBlocks = false;
-      for (const blk of sec.blocks) {
-        if (blk.type === 'spacer') {
-          if (hasVisibleBlocks) bodyHTML += '<div style="height:4px"></div>';
-        } else if (blk.type === 'chords-only') {
-          if (view === 'lyrics') continue;
-          const chords = view === 'chords'
-            ? this.songParser.normalizeChordLine(blk.chords)
-            : blk.chords;
-          bodyHTML += `<span class="mono-chords-only">${this.escapeHtml(chords)}</span>`;
-          hasVisibleBlocks = true;
-        } else if (blk.type === 'pair') {
-          if (view === 'lyrics') {
-            bodyHTML += `<div class="mono-pair">` +
-              `<span class="mono-lyric">${this.escapeHtml(blk.lyrics)}</span>` +
-              `</div>`;
-          } else if (view === 'chords') {
-            bodyHTML += `<div class="mono-pair">` +
-              `<span class="mono-chord">${this.escapeHtml(this.songParser.normalizeChordLine(blk.chords))}</span>` +
-              `</div>`;
-          } else {
+      if (sec.missingContent) {
+        bodyHTML = '<span class="mono-lyric section-missing">Sección sin contenido</span>';
+      } else {
+        let hasVisibleBlocks = false;
+        for (const blk of sec.blocks) {
+          if (blk.type === 'spacer') {
+            if (hasVisibleBlocks) bodyHTML += '<div style="height:4px"></div>';
+          } else if (blk.type === 'chords-only') {
+            bodyHTML += `<span class="mono-chords-only">${this.escapeHtml(blk.chords)}</span>`;
+            hasVisibleBlocks = true;
+          } else if (blk.type === 'pair') {
             bodyHTML += `<div class="mono-pair">` +
               `<span class="mono-chord">${this.escapeHtml(blk.chords)}</span>` +
-              `<span class="mono-lyric">${this.escapeHtml(blk.lyrics)}</span>` +
+              (blk.lyrics !== null ? `<span class="mono-lyric">${this.escapeHtml(blk.lyrics)}</span>` : '') +
               `</div>`;
+            hasVisibleBlocks = true;
+          } else if (blk.type === 'lyrics') {
+            bodyHTML += `<span class="mono-lyric">${this.escapeHtml(blk.text)}</span>`;
+            hasVisibleBlocks = true;
           }
-          hasVisibleBlocks = true;
-        } else if (blk.type === 'lyrics') {
-          if (view === 'chords') continue;
-          bodyHTML += `<span class="mono-lyric">${this.escapeHtml(blk.text)}</span>`;
-          hasVisibleBlocks = true;
         }
       }
-
-      // En los modos filtrados, una sección sin contenido visible (p. ej. solo acordes
-      // en "Solo letra") se omite para no mostrar cabeceras vacías.
-      if (!hasVisibleBlocks && view !== 'all') continue;
 
       gridHTML += `<div class="section-block">` +
         (sec.label
@@ -147,6 +138,7 @@ export class PreviewRendererService {
         </div>
       </div>
       ${structure.length ? `<div class="structure-bar">${structHTML}</div>` : ''}
+      ${structureNoticeHTML}
       <div class="sections-grid">${gridHTML}</div>`;
 
     return {

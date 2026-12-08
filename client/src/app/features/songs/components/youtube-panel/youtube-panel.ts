@@ -16,8 +16,23 @@ import { StatusService } from '../../services/status.service';
 export class YoutubePanelComponent {
 
   @Input() open = false;
+  @Input() readOnly = true;
 
-  youtubeUrl = '';
+  private _youtubeUrl = '';
+  @Input()
+  set youtubeUrl(value: string) {
+    this._youtubeUrl = value || '';
+    const embedUrl = this._youtubeUrl.trim()
+      ? this.youtubeService.getEmbedUrl(this._youtubeUrl.trim())
+      : null;
+    this.videoUrl = embedUrl
+      ? this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl)
+      : null;
+  }
+  get youtubeUrl(): string {
+    return this._youtubeUrl;
+  }
+
   videoUrl: SafeResourceUrl | null = null;
 
   constructor(

@@ -1,4 +1,5 @@
-<app-song-header [form]="headerForm" [hideMetronome]="true" [hideYoutube]="true"
+<app-song-header [form]="headerForm" [hideMetronome]="false" [hideYoutube]="true"
+  [canEditYoutube]="auth.isBandleader()"
   [isMetronomePlaying]="isMetronomePlaying" (toggleMetronome)="toggleMetronome()"
   (fileSelected)="onFileSelected($event)" (openTranspose)="openTranspose()" (exportTXT)="exportTXT()"
   (exportPDF)="exportPDF()" (showLoadSongDialog)="showLoadSongDialog()" (saveSong)="saveSongToDB()">

@@ -55,6 +55,13 @@ def migrate_band_schema(engine: Engine) -> None:
                         "ADD COLUMN slot_quantities TEXT NOT NULL DEFAULT '{}'"
                     )
                 )
+            if "location" not in event_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE band_events "
+                        "ADD COLUMN location VARCHAR(200)"
+                    )
+                )
 
     if "band_event_assignments" not in table_names:
         return
@@ -80,6 +87,48 @@ def migrate_band_schema(engine: Engine) -> None:
                 text(
                     "ALTER TABLE band_event_assignments "
                     "ADD COLUMN slot_index INTEGER NOT NULL DEFAULT 1"
+                )
+            )
+        if "is_cancelled" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN is_cancelled BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
+        if "replaced_musician_name" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN replaced_musician_name VARCHAR(150)"
+                )
+            )
+        if "substitute_musician_id" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN substitute_musician_id INTEGER REFERENCES band_musicians(id)"
+                )
+            )
+        if "substitute_status" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN substitute_status VARCHAR(20)"
+                )
+            )
+        if "substitute_email_status" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN substitute_email_status VARCHAR(20)"
+                )
+            )
+        if "substitute_email_error" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE band_event_assignments "
+                    "ADD COLUMN substitute_email_error VARCHAR(300)"
                 )
             )
 
@@ -153,3 +202,14 @@ def migrate_user_schema(engine: Engine) -> None:
                     "ADD COLUMN role VARCHAR(32) NOT NULL DEFAULT 'bandleader'"
                 )
             )
+
+
+def migrate_songs_schema(engine: Engine) -> None:
+    """Add optional youtube_url column to songs table if missing."""
+    inspector = inspect(engine)
+    if "songs" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("songs")}
+    if "youtube_url" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE songs ADD COLUMN youtube_url VARCHAR(255)"))

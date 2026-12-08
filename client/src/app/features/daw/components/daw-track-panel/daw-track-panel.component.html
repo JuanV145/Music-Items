@@ -1,44 +1,127 @@
 <aside class="track-panel">
   <div class="track-panel-header" [style.height.px]="rulerHeight">
-    <div><strong>Pistas</strong><span class="track-count">{{ items.length }}</span></div>
-    <button type="button" class="icon-button" (click)="importRequested.emit()" title="Importar pista">＋</button>
+    <div class="panel-title-wrap">
+      <strong>Pistas</strong>
+      <span class="track-count">{{ items.length }}</span>
+    </div>
+    <button type="button" class="add-track-btn" (click)="importRequested.emit()" title="Importar pista WAV o MP3">
+      <app-icon name="plus" [size]="12" />
+      <span>Añadir pista</span>
+    </button>
   </div>
+
   <div #trackList class="track-list" (scroll)="onListScroll($event)">
-    <div *ngFor="let item of items; trackBy: trackByItem" class="track-header-row"
-         [style.--track-color]="item.color"
-         [style.height.px]="trackHeight" [class.muted]="item.track.muted" [class.solo]="item.track.solo">
-      <div class="track-header-main">
-        <input type="color" class="track-color-picker" [ngModel]="item.color"
-               (ngModelChange)="colorChanged.emit({ trackId: item.track.id, color: $event })"
-               [attr.aria-label]="'Color de ' + item.track.name" title="Cambiar color de pista">
-        <span class="track-number">{{ item.index + 1 }}</span>
-        <input class="track-name" type="text" [ngModel]="item.track.name"
-               (ngModelChange)="nameChanged.emit({ trackId: item.track.id, name: $event })"
-               aria-label="Nombre de pista">
-      </div>
-      <div class="track-header-controls">
-        <button type="button" class="mute-btn" [class.active]="item.track.muted"
-                (click)="muteToggle.emit(item.track.id)" [attr.aria-pressed]="item.track.muted" title="Mute">M</button>
-        <button type="button" class="solo-btn" [class.active]="item.track.solo"
-                (click)="soloToggle.emit(item.track.id)" [attr.aria-pressed]="item.track.solo" title="Solo">S</button>
-        <button type="button" class="remove-btn" (click)="removeTrack.emit(item.track.id)"
-                title="Eliminar pista" aria-label="Eliminar pista">×</button>
-        <span class="pitch-label">PITCH</span>
-        <input class="pitch-input" type="number" [min]="minSemitones" [max]="maxSemitones" step="1"
-               [ngModel]="item.pitchDraft"
-               (ngModelChange)="pitchDraftChanged.emit({ trackId: item.track.id, value: $event })"
-               (keydown.enter)="pitchApplied.emit(item.track.id)"
-               title="Offset de esta pista, se suma al pitch global"
-               aria-label="Pitch de pista en semitonos">
-        <button type="button" class="pitch-apply-track" (click)="pitchApplied.emit(item.track.id)"
-                [disabled]="item.busy" aria-label="Aplicar pitch de pista">
-          {{ item.pitchLabel }}
-        </button>
+    <div
+      *ngFor="let item of items; trackBy: trackByItem"
+      class="track-header-row"
+      [style.--track-color]="item.color"
+      [style.height.px]="trackHeight"
+      [class.selected]="selectedTrackId === item.track.id"
+      [class.muted]="item.track.muted"
+      [class.solo]="item.track.solo"
+      (click)="trackSelected.emit(item.track.id)"
+    >
+      <label class="track-color-bar" [style.backgroundColor]="item.color" [title]="'Cambiar color de ' + item.track.name" (click)="$event.stopPropagation()">
+        <input
+          type="color"
+          class="track-color-picker"
+          [ngModel]="item.color"
+          (ngModelChange)="colorChanged.emit({ trackId: item.track.id, color: $event })"
+          [attr.aria-label]="'Color de ' + item.track.name"
+        />
+      </label>
+
+      <div class="track-body">
+        <div class="track-row-top">
+          <span class="track-inst-icon" [style.color]="item.color" [title]="item.track.name">
+            <app-icon [name]="instrumentIcon(item.track.name)" [size]="14" />
+          </span>
+          <span class="track-number">{{ item.index + 1 }}</span>
+          <input
+            class="track-name"
+            type="text"
+            [ngModel]="item.track.name"
+            (click)="$event.stopPropagation()"
+            (ngModelChange)="nameChanged.emit({ trackId: item.track.id, name: $event })"
+            aria-label="Nombre de pista"
+          />
+
+          <div class="track-toggles" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              class="mute-btn"
+              [class.active]="item.track.muted"
+              (click)="muteToggle.emit(item.track.id)"
+              [attr.aria-pressed]="item.track.muted"
+              title="Silenciar pista (Mute)"
+            >
+              M
+            </button>
+            <button
+              type="button"
+              class="solo-btn"
+              [class.active]="item.track.solo"
+              (click)="soloToggle.emit(item.track.id)"
+              [attr.aria-pressed]="item.track.solo"
+              title="Aislar pista (Solo)"
+            >
+              S
+            </button>
+            <button
+              type="button"
+              class="remove-btn"
+              (click)="removeTrack.emit(item.track.id)"
+              title="Eliminar pista"
+              aria-label="Eliminar pista"
+            >
+              <app-icon name="trash" [size]="12" />
+            </button>
+          </div>
+        </div>
+
+        <div class="track-row-bottom" (click)="$event.stopPropagation()">
+          <label class="slider-group vol-group" title="Volumen de pista (doble clic para 0.0 dB)">
+            <app-icon [name]="item.track.muted ? 'volume-x' : 'volume'" [size]="12" />
+            <input
+              type="range"
+              class="h-slider vol-slider"
+              min="0"
+              [max]="faderSteps"
+              step="1"
+              [value]="faderPos(item.track)"
+              (input)="onVolumeInput(item.track.id, $event)"
+              (dblclick)="volumeReset.emit(item.track.id)"
+              [attr.aria-label]="'Volumen de ' + item.track.name"
+            />
+            <span class="mono-readout vol-val">{{ volumeDbLabel(item.track) }}</span>
+          </label>
+
+          <label class="slider-group pan-group" title="Paneo L/R (doble clic para centrar)">
+            <span class="pan-tag">L</span>
+            <input
+              type="range"
+              class="h-slider pan-slider"
+              min="-100"
+              max="100"
+              step="1"
+              [value]="panPercent(item.track)"
+              (input)="onPanInput(item.track.id, $event)"
+              (dblclick)="panReset.emit(item.track.id)"
+              [attr.aria-label]="'Paneo de ' + item.track.name"
+            />
+            <span class="pan-tag">R</span>
+            <span class="mono-readout pan-val">{{ panText(item.track) }}</span>
+          </label>
+        </div>
       </div>
     </div>
+
     <div *ngIf="items.length === 0" class="empty-tracks">
-      <span class="empty-icon" aria-hidden="true">＋</span>
-      <p>Importa varios WAV o MP3 para empezar una sesión multipista.</p>
+      <button type="button" class="empty-import-btn" (click)="importRequested.emit()">
+        <app-icon name="plus" [size]="15" />
+        <span>Importar pistas WAV / MP3</span>
+      </button>
+      <p>Añade pistas de audio para armar tu sesión multipista.</p>
     </div>
   </div>
 </aside>

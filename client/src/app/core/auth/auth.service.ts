@@ -27,6 +27,10 @@ export class AuthService {
     return this.token();
   }
 
+  updateStoredToken(accessToken: string): void {
+    this.storeToken(accessToken, this.roleSignal());
+  }
+
   login(username: string, password: string): Observable<void> {
     const body = new HttpParams()
       .set('username', username)

@@ -1,15 +1,17 @@
-import { Component, AfterViewInit, HostListener, OnDestroy, effect } from '@angular/core';
+import { Component, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { MetronomeService } from '../../../../core/metronome/metronome.service';
+import { AppIconComponent } from '../../../../shared/components/icon/icon.component';
+import { StudioTransportComponent } from '../../../../shared/components/studio-transport/studio-transport.component';
 
 @Component({
   selector: 'app-metronomo',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, AppIconComponent, StudioTransportComponent],
   templateUrl: './metronome.component.html',
-  styleUrls: ['./metronome.component.scss', './metronome-beat-panel.scss']
+  styleUrl: './metronome.component.scss',
 })
 export class MetronomeComponent implements OnDestroy {
 
@@ -36,11 +38,47 @@ export class MetronomeComponent implements OnDestroy {
   tempo: number = 72;
 
   private tempoChangeTimeout: any = null;
+  private tapTimestamps: number[] = [];
 
   constructor(public metronome: MetronomeService) { }
 
-  ngAfterViewInit(): void {
-    // No scroll offset needed anymore
+  get timeSignatureLabel(): string {
+    return this.beatsPerMeasure === 6 ? '6/8' : `${this.beatsPerMeasure}/4`;
+  }
+
+  stepTempo(delta: number): void {
+    const next = Math.min(260, Math.max(30, Number(this.tempo || 72) + delta));
+    if (next !== this.tempo) {
+      this.tempo = next;
+      this.onTempoChange();
+    }
+  }
+
+  onTransportBpmChange(next: number): void {
+    this.tempo = next;
+    this.onTempoChange();
+  }
+
+  tapTempo(): void {
+    const now = performance.now();
+    const last = this.tapTimestamps[this.tapTimestamps.length - 1];
+    if (last && now - last > 2000) {
+      this.tapTimestamps = [];
+    }
+    this.tapTimestamps.push(now);
+    if (this.tapTimestamps.length > 6) {
+      this.tapTimestamps.shift();
+    }
+    if (this.tapTimestamps.length >= 2) {
+      let total = 0;
+      for (let i = 1; i < this.tapTimestamps.length; i++) {
+        total += this.tapTimestamps[i] - this.tapTimestamps[i - 1];
+      }
+      const avgMs = total / (this.tapTimestamps.length - 1);
+      const bpm = Math.round(60000 / avgMs);
+      this.tempo = Math.min(260, Math.max(30, bpm));
+      this.onTempoChange();
+    }
   }
 
   ngOnDestroy(): void {

@@ -1,10 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ═══════════════════════════════════════════════════════════════════════
-   ACORDES Y LETRAS · ONYX STUDIO
-   Un sistema visual de consola: negro ciruela, violeta luminoso, hairlines
-   de instrumento y movimiento medido. Todo lo que se mueve lo hace sobre
-   transform/opacity y respeta prefers-reduced-motion.
+   ACORDES Y LETRAS · STUDIO CONSOLE
+   Sistema visual de alta densidad: superficies neutras, bordes de 1px,
+   tipografía técnica monoespaciada y un único acento para estados activos.
    ═══════════════════════════════════════════════════════════════════════ */
 
 * {
@@ -28,144 +27,107 @@ html {
 /* ── Tokens ───────────────────────────────────────────────────────────── */
 
 :root {
-  /* Superficies: del negro violáceo al panel elevado. */
-  --bg: #06040f;
-  --bg-soft: #0a0716;
-  --surface: #0f0b1c;
-  --surface2: #151024;
-  --surface3: #1d1533;
-  --surface-raised: #251b3f;
-  --surface-glass: rgba(18, 13, 33, 0.72);
+  /* Superficies neutras de estudio (sin tintes morados ni degradados). */
+  --bg: #0b0c0f;
+  --bg-soft: #101216;
+  --surface: #14161b;
+  --surface2: #1a1d24;
+  --surface3: #22262f;
+  --surface-raised: #282c36;
+  --surface-glass: rgba(20, 22, 27, 0.9);
 
-  /* Violeta como único acento cromático, con dos temperaturas. */
-  --accent: #8b5cf6;
-  --accent-deep: #6d28d9;
-  --accent2: #c4b5fd;
-  --accent-3: #e879f9;
-  --accent-ink: #0b0614;
-  --accent-wash: rgba(139, 92, 246, 0.12);
+  /* Acento único reservado para estados activos y controles clave. */
+  --accent: #e59934;
+  --accent-deep: #b45309;
+  --accent2: #fbbf24;
+  --accent-3: #e59934;
+  --accent-ink: #0b0c0f;
+  --accent-wash: rgba(229, 153, 52, 0.14);
 
-  --border: rgba(167, 139, 250, 0.14);
-  --border-strong: rgba(196, 181, 253, 0.34);
-  --hairline: rgba(196, 181, 253, 0.1);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --hairline: rgba(255, 255, 255, 0.06);
 
-  --text: #f5f2ff;
-  --text-dim: #b6aed2;
-  --text-muted: #8a83a5;
+  --text: #f3f4f6;
+  --text-dim: #a1a1aa;
+  --text-muted: #71717a;
 
-  --green: #4ade80;
-  --warning: #fbbf24;
-  --danger: #fb7185;
+  --green: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
 
-  /* Tipografía: grotesca variable para titulares, serif itálica para el
-     acento lírico, mono para datos de instrumento. */
-  --font-display: 'Bricolage Grotesque', 'Sora', system-ui, sans-serif;
+  /* Tipografía: sans-serif limpia + mono para datos de instrumento. */
+  --font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-accent: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 
-  /* Formas y elevación. */
-  --radius-xs: 8px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-2xl: 34px;
+  /* Formas compactas y elevación contenida. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
 
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 16px 44px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 34px 90px rgba(0, 0, 0, 0.56);
-  --glow-accent: 0 0 46px rgba(139, 92, 246, 0.34);
-  --ring: 0 0 0 3px rgba(167, 139, 250, 0.18);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --glow-accent: none;
+  --ring: 0 0 0 2px rgba(229, 153, 52, 0.28);
 
-  --gradient-accent: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 46%, #e879f9 100%);
-  --gradient-surface: linear-gradient(150deg, rgba(37, 27, 59, 0.92), rgba(16, 12, 28, 0.96) 68%);
-  --gradient-border: linear-gradient(135deg, rgba(196, 181, 253, 0.55), rgba(139, 92, 246, 0.12) 45%, rgba(217, 70, 239, 0.42));
+  --gradient-accent: var(--accent);
+  --gradient-surface: var(--surface);
+  --gradient-border: var(--border-strong);
 
   --mono-size: 12px;
   --mono-lh: 1.45;
-  --footer-height: 2.5rem;
-  --status-bar-height: 2.5rem;
-  --rail-w: 96px;
-  --dock-h: 66px;
+  --footer-height: 2.25rem;
+  --status-bar-height: 2.25rem;
+  --rail-w: 84px;
+  --dock-h: 62px;
 
-  /* Movimiento: curvas fuertes de salida, duraciones cortas. */
+  /* Movimiento: transiciones secas y precisas. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-instant: 90ms;
-  --dur-fast: 140ms;
-  --dur-base: 180ms;
-  --dur-slow: 240ms;
-  --dur-page: 300ms;
+  --dur-instant: 80ms;
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --dur-slow: 200ms;
+  --dur-page: 220ms;
 
-  /* ── ATRIL · el área de canciones ──────────────────────────────────────
-     El violeta de la consola se reinterpreta como tinta de imprenta:
-     papel cálido, reglas de 1px, latón para la acción viva y esquinas
-     recortadas. Nada de tarjetas redondeadas en este módulo. */
-  --atril-ink: #07040e;
-  --atril-deep: #0a0615;
-  --atril-surface: #100a1d;
-  --atril-line: rgba(203, 184, 255, 0.16);
-  --atril-line-soft: rgba(203, 184, 255, 0.09);
+  /* ── ATRIL · módulo de canciones ────────────────────────────────────── */
+  --atril-ink: #0b0c0f;
+  --atril-deep: #101216;
+  --atril-surface: #14161b;
+  --atril-line: rgba(255, 255, 255, 0.1);
+  --atril-line-soft: rgba(255, 255, 255, 0.06);
   --atril-paper: #f7f4ee;
-  --atril-paper-ink: #1b1327;
-  --atril-paper-muted: #6d617e;
-  --atril-paper-rule: #ded6e8;
-  --atril-chord: #3b2a8c;
-  /* Latón oscuro: el acento ya no es amarillo brillante sino bronce. */
-  --atril-brass: #c1934c;
-  --atril-brass-fill: #855c22;
-  --atril-brass-fill-hover: #9c6f2b;
-  --atril-brass-ink: #f2e4c9;
-  --atril-brass-deep: #654414;
+  --atril-paper-ink: #18181b;
+  --atril-paper-muted: #52525b;
+  --atril-paper-rule: #e4e0d8;
+  --atril-chord: #1d4ed8;
+  --atril-brass: #e59934;
+  --atril-brass-fill: #e59934;
+  --atril-brass-fill-hover: #f59e0b;
+  --atril-brass-ink: #0b0c0f;
+  --atril-brass-deep: #b45309;
 }
 
 /* ── Base ─────────────────────────────────────────────────────────────── */
 
 body {
   font-family: var(--font-body);
-  background:
-    radial-gradient(1100px 720px at 8% -12%, rgba(139, 92, 246, 0.22), transparent 62%),
-    radial-gradient(880px 620px at 102% -4%, rgba(217, 70, 239, 0.11), transparent 58%),
-    radial-gradient(900px 780px at 50% 118%, rgba(99, 102, 241, 0.13), transparent 62%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Rejilla ambiental: el plano de la consola. */
-body::before {
-  position: fixed;
-  z-index: 0;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(196, 181, 253, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(196, 181, 253, 0.04) 1px, transparent 1px);
-  background-size: 72px 72px;
-  content: '';
-  opacity: 0.55;
-  pointer-events: none;
-  mask-image: radial-gradient(ellipse at 50% 8%, #000 0%, transparent 76%);
-  -webkit-mask-image: radial-gradient(ellipse at 50% 8%, #000 0%, transparent 76%);
-}
-
-/* Grano: 0.05 de opacidad basta para que la superficie deje de ser plana. */
-body::after {
-  position: fixed;
-  z-index: 0;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  content: '';
-  opacity: 0.05;
-  pointer-events: none;
-}
-
 ::selection {
-  background: rgba(167, 139, 250, 0.42);
+  background: rgba(229, 153, 52, 0.32);
   color: #fff;
 }
 
@@ -218,12 +180,12 @@ a:active,
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 92, 246, 0.55) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 *::-webkit-scrollbar-track {
@@ -233,12 +195,12 @@ a:active,
 *::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: rgba(139, 92, 246, 0.5);
+  background: rgba(255, 255, 255, 0.16);
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(196, 181, 253, 0.72);
+  background: rgba(255, 255, 255, 0.28);
   background-clip: padding-box;
 }
 
@@ -683,5 +645,20 @@ a:active,
 @media print {
   .sections-grid {
     column-count: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+    font-size: 16px;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
   }
 }

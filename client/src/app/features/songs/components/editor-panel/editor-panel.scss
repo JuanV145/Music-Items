@@ -1,12 +1,13 @@
 :host {
   display: flex;
-  flex: 0 0 380px;
-  width: 380px;
+  flex: 0 0 420px;
+  width: 420px;
   min-width: 0;
   height: 100%;
   min-height: 0;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 1px;
+  background: var(--border);
 }
 
 .panel-left {
@@ -14,209 +15,131 @@
 }
 
 .pane {
-  position: relative;
   display: flex;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--atril-line);
-  border-radius: 1px;
-  background: linear-gradient(180deg, rgba(17, 11, 31, 0.97), rgba(9, 5, 18, 0.99));
+  background: var(--bg);
   color: var(--text);
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.34), inset 0 1px rgba(255, 255, 255, 0.035);
-  animation: pane-in 320ms var(--ease-out) both;
-}
-
-/* Margen de manuscrito: una regla de latón muy tenue. */
-.pane::before {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  bottom: 0;
-  left: 0.6rem;
-  width: 1px;
-  background: linear-gradient(180deg, transparent, rgba(193, 147, 76, 0.24) 10%, rgba(193, 147, 76, 0.14) 90%, transparent);
-  content: '';
-  pointer-events: none;
-}
-
-.pane::after {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 34px;
-  height: 1px;
-  background: var(--atril-brass);
-  content: '';
-  opacity: 0.7;
 }
 
 .pane-structure {
-  height: 142px;
+  height: 148px;
   flex: 0 0 auto;
-  animation-delay: 40ms;
 }
 
 .pane-song {
   min-height: 0;
   flex: 1 1 auto;
-  animation-delay: 80ms;
-}
-
-@keyframes pane-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .pane-header {
   display: flex;
   flex: 0 0 auto;
-  flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.62rem 1rem 0.58rem 1.2rem;
-  border-bottom: 1px solid var(--atril-line-soft);
-  background: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 38px;
+  padding: 0 0.9rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .pane-header > span:first-child {
-  color: var(--text);
-  font-family: var(--font-accent);
-  font-size: 1.02rem;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  line-height: 1;
+  color: var(--text-dim);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .pane-hint {
-  display: block;
+  overflow: hidden;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.55rem;
-  font-weight: 400;
-  letter-spacing: 0.015em;
-  line-height: 1.5;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pane textarea {
   width: 100%;
   min-height: 0;
   flex: 1;
-  padding: 0.7rem 0.9rem 0.7rem 1.2rem;
+  padding: 0.75rem 0.9rem;
   overflow: auto;
   border: 0;
   outline: none;
-  background: transparent;
+  background: var(--bg);
   color: var(--text);
-  caret-color: var(--atril-brass);
+  caret-color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  line-height: 1.7;
+  font-size: 12.5px;
+  line-height: 1.65;
   resize: none;
-  /* El cifrado no se parte: cada espacio cuenta para alinear el acorde. */
-  scrollbar-color: rgba(139, 92, 246, 0.5) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
   scrollbar-width: thin;
   white-space: pre;
-}
 
-.pane textarea::selection {
-  background: rgba(133, 92, 34, 0.45);
-  color: #fff;
-}
+  &:focus {
+    background: var(--bg-soft);
+  }
 
-.pane textarea:focus {
-  background: linear-gradient(90deg, rgba(193, 147, 76, 0.05), transparent 55%);
-}
-
-.pane textarea::placeholder {
-  color: var(--text-muted);
-  opacity: 0.62;
+  &::placeholder {
+    color: var(--text-muted);
+    opacity: 0.65;
+  }
 }
 
 .editor-toolbar {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 0.28rem;
-  padding: 0.55rem 0.65rem 0.6rem 1.05rem;
-  border-top: 1px solid var(--atril-line-soft);
-  background: rgba(7, 4, 14, 0.5);
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-soft);
 }
 
 .editor-toolbar > span:first-child {
-  align-self: center;
-  margin-right: 0.15rem;
+  margin-right: 0.2rem;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.52rem;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .insert-btn {
-  padding: 0.27rem 0.52rem;
-  border: 1px solid var(--atril-line);
-  border-radius: 1px;
-  background: transparent;
+  height: 24px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
   color: var(--text-dim);
   cursor: pointer;
   font-family: var(--font-mono);
-  font-size: 0.59rem;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.01em;
-  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
-}
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 
-@media (hover: hover) and (pointer: fine) {
-
-  .insert-btn:hover {
-    border-color: rgba(193, 147, 76, 0.5);
-    background: rgba(193, 147, 76, 0.09);
-    color: var(--atril-brass);
+  &:hover {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    color: var(--accent);
   }
-}
-
-.insert-btn:focus-visible {
-  outline: 2px solid var(--accent2);
-  outline-offset: 1px;
-}
-
-@media (max-width: 1100px) {
-  :host { flex-basis: 330px; width: 330px; }
 }
 
 @media (max-width: 900px) {
-  :host { flex-basis: 300px; width: 300px; }
-}
-
-@media (max-width: 560px) {
-  /* La botonera de secciones no debe robarle líneas al cifrado:
-     una sola fila desplazable. */
-  .editor-toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .editor-toolbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .editor-toolbar > span:first-child {
-    display: none;
-  }
-
-  .insert-btn {
+  :host {
     flex: 0 0 auto;
+    width: 100%;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pane { animation: none; }
 }

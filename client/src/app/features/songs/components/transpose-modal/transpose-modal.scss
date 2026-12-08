@@ -22,27 +22,19 @@
   max-height: min(88vh, 760px);
   overflow: auto;
   box-sizing: border-box;
-  padding: clamp(1.15rem, 4vw, 1.65rem);
-  border: 1px solid var(--atril-line);
-  border-radius: 1px;
-  background:
-    radial-gradient(ellipse at 0 0, rgba(139, 92, 246, 0.18), transparent 46%),
-    linear-gradient(160deg, #150d26, #0a0615 80%);
+  padding: 1.15rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--shadow-lg);
   scrollbar-color: var(--accent) transparent;
   scrollbar-width: thin;
-  animation: modal-enter 200ms var(--ease-out) both;
+  animation: modal-enter 160ms var(--ease-out) both;
 }
 
 .modal::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 72px;
-  height: 1px;
-  background: var(--atril-brass);
-  content: '';
+  display: none;
 }
 
 .modal-heading {
@@ -78,11 +70,11 @@
 .modal h3 {
   margin: 0;
   color: var(--text);
-  font-family: var(--font-accent);
-  font-size: clamp(1.35rem, 4vw, 1.65rem);
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 .close-button {
@@ -275,9 +267,10 @@
   align-items: center;
   gap: 0.8rem;
   margin-top: 1rem;
-  padding: 0.85rem 0 0.85rem 1rem;
-  border-left: 1px solid var(--atril-brass);
-  background: linear-gradient(90deg, rgba(193, 147, 76, 0.06), transparent 72%);
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-soft);
 }
 
 .key-preview-item {
@@ -297,9 +290,9 @@
 
 .key-preview-item strong {
   color: var(--text-dim);
-  font-family: var(--font-accent);
-  font-size: 1.35rem;
-  font-weight: 400;
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -335,9 +328,9 @@
 @media (hover: hover) and (pointer: fine) {
 
   .modal-actions .btn:hover {
-    border-color: rgba(203, 184, 255, 0.5);
-    background: rgba(139, 92, 246, 0.1);
-    color: #fff;
+    border-color: var(--border-strong);
+    background: var(--surface2);
+    color: var(--text);
   }
 }
 

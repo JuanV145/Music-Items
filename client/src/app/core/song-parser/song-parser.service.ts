@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { SongTextViewMode } from '../../features/songs/models/song-preview.model';
 
 @Injectable({
   providedIn: 'root'
@@ -99,10 +100,13 @@ export class SongParserService {
           note = secMatch[2].trim();
         }
 
-        const m = label.match(/^(.*?)\s*\(?[x×X]\s*(\d+)\)?\s*$/);
+        const m = label.match(/^(.*?)\s*(?:\(\s*(?:[x×]\s*(\d+)|(\d+)\s*[x×])\s*\)|(?:[x×]\s*(\d+)|(\d+)\s*[x×]))\s*$/i);
         if (m && m[1].trim()) {
-          label = m[1].trim();
-          reps = parseInt(m[2], 10);
+          const parsedReps = parseInt(m[2] || m[3] || m[4] || m[5], 10);
+          if (Number.isInteger(parsedReps) && parsedReps >= 1 && parsedReps <= 8) {
+            label = m[1].trim();
+            reps = parsedReps;
+          }
         }
 
         return {
@@ -193,5 +197,164 @@ export class SongParserService {
       if (!this.isChordLine(line)) return line;
       return this.transposeLine(line, semis, pref);
     }).join('\n');
+  }
+
+  extractRepetition(raw: string): { text: string; reps: number | null } {
+    const value = String(raw ?? '');
+    const m = value.match(
+      /^(.*?)\s*(?:\(\s*(?:[x×]\s*(\d+)|(\d+)\s*[x×])\s*\)|(?:[x×]\s*(\d+)|(\d+)\s*[x×]))\s*$/i,
+    );
+    if (!m || !m[1].trim()) {
+      return { text: value, reps: null };
+    }
+    const n = parseInt(m[2] || m[3] || m[4] || m[5], 10);
+    if (!Number.isInteger(n) || n < 1 || n > 8) {
+      return { text: value, reps: null };
+    }
+    return { text: m[1].trimEnd(), reps: n };
+  }
+
+  private expandLineRepetitions(blocks: any[]): any[] {
+    const out: any[] = [];
+    for (const blk of blocks) {
+      if (blk.type === 'pair') {
+        const lyricRep = this.extractRepetition(blk.lyrics);
+        const chordRep = lyricRep.reps ? null : this.extractRepetition(blk.chords);
+        const reps = lyricRep.reps ?? chordRep?.reps ?? 1;
+        const cleanBlock = lyricRep.reps
+          ? { ...blk, lyrics: lyricRep.text }
+          : chordRep?.reps
+            ? { ...blk, chords: chordRep.text }
+            : blk;
+        for (let i = 0; i < reps; i++) {
+          out.push({ ...cleanBlock });
+        }
+      } else if (blk.type === 'lyrics') {
+        const rep = this.extractRepetition(blk.text);
+        const reps = rep.reps ?? 1;
+        for (let i = 0; i < reps; i++) {
+          out.push({ ...blk, text: rep.text });
+        }
+      } else if (blk.type === 'chords-only') {
+        const rep = this.extractRepetition(blk.chords);
+        const reps = rep.reps ?? 1;
+        for (let i = 0; i < reps; i++) {
+          out.push({ ...blk, chords: rep.text });
+        }
+      } else {
+        out.push(blk);
+      }
+    }
+    return out;
+  }
+
+  buildSectionsForView(
+    songText: string,
+    structText: string,
+    view: SongTextViewMode,
+  ): { sections: any[]; missingStructure: boolean } {
+    const rawSections = this.parseSong(songText).filter((s) => s.label || s.blocks.length);
+    const structure = structText ? this.parseStructure(structText) : [];
+    const isComplete =
+      view === 'complete' || view === 'lyrics-complete' || view === 'chords-complete';
+    const contentMode: 'all' | 'lyrics' | 'chords' = view.startsWith('lyrics')
+      ? 'lyrics'
+      : view.startsWith('chords')
+        ? 'chords'
+        : 'all';
+
+    let missingStructure = false;
+    let workingSections = rawSections;
+
+    if (isComplete) {
+      if (!structure.length) {
+        missingStructure = true;
+      } else {
+        const normalizeLabel = (value: string) =>
+          this.extractRepetition(String(value ?? '').trim().replace(/^\[|\]$/g, ''))
+            .text.trim()
+            .toLowerCase();
+
+        const byLabel = new Map<string, any>();
+        for (const sec of rawSections) {
+          if (!sec.label) continue;
+          const key = normalizeLabel(sec.label);
+          if (key && !byLabel.has(key)) {
+            byLabel.set(key, sec);
+          }
+        }
+
+        const expanded: any[] = [];
+        for (const item of structure) {
+          const structReps =
+            item.reps && Number.isInteger(item.reps) && item.reps >= 1 && item.reps <= 8
+              ? item.reps
+              : 1;
+          const matched = byLabel.get(normalizeLabel(item.label));
+          if (!matched) {
+            for (let i = 0; i < structReps; i++) {
+              expanded.push({
+                label: item.label,
+                note: item.note || (structReps > 1 ? `${i + 1}/${structReps}` : ''),
+                blocks: [],
+                missingContent: true,
+              });
+            }
+            continue;
+          }
+
+          const titleRep = this.extractRepetition(matched.label || '');
+          const secReps = titleRep.reps ?? 1;
+          const totalReps = structReps * secReps <= 8 ? structReps * secReps : structReps;
+          const expandedBlocks = this.expandLineRepetitions(matched.blocks);
+          const cleanTitle = this.extractRepetition(item.label).text;
+
+          for (let i = 0; i < totalReps; i++) {
+            const repNote = totalReps > 1 ? `${i + 1}/${totalReps}` : '';
+            const baseNote = item.note || matched.note || '';
+            expanded.push({
+              ...matched,
+              label: cleanTitle,
+              note: [baseNote, repNote].filter(Boolean).join(' · '),
+              blocks: expandedBlocks,
+              missingContent: false,
+            });
+          }
+        }
+        workingSections = expanded;
+      }
+    }
+
+    if (contentMode === 'all') {
+      return { sections: workingSections, missingStructure };
+    }
+
+    const filtered = workingSections
+      .map((section) => {
+        if (section.missingContent) return section;
+        const blocks: any[] = [];
+        for (const block of section.blocks) {
+          if (block.type === 'pair') {
+            blocks.push(
+              contentMode === 'lyrics'
+                ? { type: 'lyrics', text: block.lyrics }
+                : { type: 'pair', chords: this.normalizeChordLine(block.chords), lyrics: null },
+            );
+          } else if (block.type === 'chords-only' && contentMode === 'chords') {
+            blocks.push({
+              type: 'chords-only',
+              chords: this.normalizeChordLine(block.chords),
+            });
+          } else if (block.type === 'lyrics' && contentMode === 'lyrics') {
+            blocks.push(block);
+          } else if (block.type === 'spacer' && blocks.length > 0) {
+            blocks.push(block);
+          }
+        }
+        return { ...section, blocks };
+      })
+      .filter((section) => section.missingContent || section.blocks.some((b: any) => b.type !== 'spacer'));
+
+    return { sections: filtered, missingStructure };
   }
 }

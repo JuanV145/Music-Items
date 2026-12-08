@@ -1,207 +1,207 @@
-<div class="home">
-  <section class="hero" aria-labelledby="home-title">
-    <div class="hero-copy">
-      <p class="kicker">
+<div class="studio-home">
+  <header class="studio-header">
+    <div class="header-left">
+      <h1 class="studio-title">Estudio</h1>
+      <span class="status-pill">
         <span class="led" aria-hidden="true"></span>
-        <span>ESTUDIO ABIERTO</span>
-        <span class="kicker-rule" aria-hidden="true"></span>
-        <span class="kicker-meta">SESIÓN 01</span>
-      </p>
-
-      <h1 id="home-title" class="hero-title">
-        <span class="title-line">Tu sonido,</span>
-        <span class="title-line">en su <em>sitio</em>.</span>
-      </h1>
-
-      <p class="hero-intro">
-        Escucha, corrige el tono, marca el tempo y monta tus pistas.
-        Todo dentro de una sola sesión que no te hace esperar.
-      </p>
-
-      <div class="hero-actions">
-        <a class="cta-primary" routerLink="/visualizador">
-          <span>Explorar canciones</span>
-          <span class="cta-arrow" aria-hidden="true">↗</span>
-        </a>
-        <a class="cta-quiet" href="#tools">
-          Ver herramientas
-          <span aria-hidden="true">↓</span>
-        </a>
-      </div>
-
-      <p class="hero-footline" aria-hidden="true">
-        <span class="foot-index">01 / ESTUDIO</span>
-        <span class="foot-rule"></span>
-        <span class="foot-note">ACORDES · LETRAS · TEMPO · PISTAS</span>
-      </p>
+        <span>SESIÓN ACTIVA</span>
+      </span>
     </div>
 
-    <div class="hero-console" aria-hidden="true">
-      <div class="console-bar">
-        <span class="console-live"><i class="led"></i> LIVE</span>
-        <span class="console-name">ANALIZADOR · A</span>
-        <span class="console-clock">04:12</span>
-      </div>
-
-      <div class="console-stage">
-        <span class="ring ring-one"></span>
-        <span class="ring ring-two"></span>
-        <span class="ring ring-three"></span>
-
-        <span class="disc">
-          <span class="disc-face"></span>
-          <span class="disc-label">A<small>m</small></span>
-        </span>
-
-        <span class="chip chip-one">Am7</span>
-        <span class="chip chip-two">Fmaj7</span>
-        <span class="chip chip-three">C</span>
-        <span class="chip chip-four">G</span>
-
-        <span class="console-hint">TOCANDO · 03:42</span>
-      </div>
-
-      <div class="console-meter" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-      </div>
-
-      <div class="console-foot">
-        <span class="readout">
-          <span class="readout-label">TEMPO</span>
-          <span class="readout-value">128<small>BPM</small></span>
-        </span>
-        <span class="readout">
-          <span class="readout-label">CLAVE</span>
-          <span class="readout-value">A<small>MENOR</small></span>
-        </span>
-        <span class="readout">
-          <span class="readout-label">COMPÁS</span>
-          <span class="readout-value">4/4</span>
-        </span>
-      </div>
-    </div>
-  </section>
-
-  <div class="ticker" aria-hidden="true">
-    <div class="ticker-track">
-      @for (group of tickerGroups; track $index) {
-        <span class="ticker-group">
-          <b>Am</b><i>·</i><em>Escuchar</em><i>·</i><b>F</b><i>·</i><em>Transportar</em><i>·</i><b>C</b><i>·</i><em>Practicar</em><i>·</i><b>G</b><i>·</i><em>Producir</em><i>·</i><b>Dm</b><i>·</i><em>Guardar</em><i>·</i>
-        </span>
+    <div class="header-actions">
+      @if (auth.isBandleader()) {
+        <a class="btn-studio btn-accent" routerLink="/modificar">
+          <app-icon name="plus" [size]="14" />
+          <span>Nueva canción</span>
+        </a>
       }
+      <a class="btn-studio" routerLink="/daw">
+        <app-icon name="sliders" [size]="14" />
+        <span>Abrir DAW</span>
+      </a>
+      <a class="btn-studio" routerLink="/metronomo">
+        <app-icon name="gauge" [size]="14" />
+        <span>Metrónomo</span>
+      </a>
     </div>
-  </div>
+  </header>
 
-  <section class="tools" id="tools" aria-labelledby="tools-title">
-    <header class="section-head">
-      <div>
-        <p class="kicker">
-          <span class="led" aria-hidden="true"></span>
-          <span>CUATRO ENTRADAS, UN MISMO ESTUDIO</span>
-        </p>
-        <h2 id="tools-title">Entra por donde<br />quieras.</h2>
+  <div class="studio-grid">
+    <!-- Columna principal: Repertorio denso -->
+    <section class="pane pane-songs" aria-labelledby="songs-heading">
+      <div class="pane-head">
+        <div class="pane-title-wrap">
+          <h2 id="songs-heading" class="pane-title">Repertorio</h2>
+          <span class="mono-count">{{ songs().length }}</span>
+        </div>
+
+        <label class="search-box">
+          <app-icon name="search" [size]="13" />
+          <input
+            type="search"
+            placeholder="Filtrar por título, artista o clave…"
+            [value]="searchQuery()"
+            (input)="onSearchInput($event)"
+          />
+        </label>
       </div>
-      <p class="section-note">
-        Cada herramienta hace una cosa y la hace bien. Salta de una a otra
-        sin perder el hilo de la canción.
-      </p>
-    </header>
 
-    <div class="tools-grid">
-      <a class="tool tool-wide" routerLink="/visualizador">
-        <span class="tool-glow" aria-hidden="true"></span>
-        <div class="tool-copy">
-          <div class="tool-meta">
-            <span class="tool-index">01</span>
-            <span class="tool-cat">ESCUCHAR</span>
-            <span class="tool-arrow" aria-hidden="true">↗</span>
+      <div class="table-wrap">
+        @if (loadingSongs()) {
+          <div class="empty-row">Cargando repertorio…</div>
+        } @else if (filteredSongs().length === 0) {
+          <div class="empty-row">
+            @if (searchQuery()) {
+              No hay canciones que coincidan con "{{ searchQuery() }}".
+            } @else {
+              Aún no hay canciones guardadas.
+            }
+            @if (visibleCount() < filteredSongs().length) {
+              <button type="button" class="btn-studio mobile-show-more" (click)="verMas()">
+                Ver más
+              </button>
+            }
           </div>
-          <h3>Visualizador<br />de canciones</h3>
-          <p>Reproduce, sigue la letra y los acordes mientras suenan.</p>
-          <span class="tool-cta">Escuchar <i aria-hidden="true">→</i></span>
-        </div>
+        } @else {
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>Canción</th>
+                <th class="col-mono">Clave</th>
+                <th class="col-mono">Tempo</th>
+                <th class="col-mono">Compás</th>
+                <th class="col-actions">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (song of filteredSongs(); track song.id ?? song.title) {
+                <tr>
+                  <td>
+                    <div class="song-cell">
+                      <span class="song-name">{{ song.title }}</span>
+                      @if (song.artist) {
+                        <span class="song-artist">{{ song.artist }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td class="col-mono">
+                    <span class="tech-badge">
+                      {{ song.key_root || '—' }} {{ song.key_mode === 'minor' ? 'm' : '' }}
+                    </span>
+                  </td>
+                  <td class="col-mono">
+                    <span class="tech-num">{{ song.tempo || '—' }}</span>
+                    @if (song.tempo) {
+                      <span class="tech-unit">BPM</span>
+                    }
+                  </td>
+                  <td class="col-mono">{{ song.time_signature || '4/4' }}</td>
+                  <td class="col-actions">
+                    <a class="row-link" [routerLink]="getVisualizadorLink(song)">Abrir</a>
+                    @if (auth.isBandleader()) {
+                      <a class="row-link row-link-muted" routerLink="/modificar">Editar</a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
 
-        <div class="tool-vis vis-play" aria-hidden="true">
-          <span class="play-disc"><i></i></span>
-          <span class="vis-wave">
-            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          </span>
-          <span class="vis-progress"><i></i></span>
-          <span class="vis-time">03:42</span>
-        </div>
-      </a>
+          <div class="mobile-songs-list">
+            @for (song of filteredSongs().slice(0, visibleCount()); track song.id ?? song.title) {
+              <article class="mobile-song-card">
+                <header class="m-song-head">
+                  <div class="m-song-title-wrap">
+                    <strong class="m-song-title">{{ song.title }}</strong>
+                    @if (song.artist) {
+                      <span class="m-song-artist">{{ song.artist }}</span>
+                    }
+                  </div>
+                  <span class="tech-badge m-song-key">
+                    {{ song.key_root || '—' }} {{ song.key_mode === 'minor' ? 'm' : '' }}
+                  </span>
+                </header>
 
-      <a class="tool" routerLink="/modificar">
-        <span class="tool-glow" aria-hidden="true"></span>
-        <div class="tool-copy">
-          <div class="tool-meta">
-            <span class="tool-index">02</span>
-            <span class="tool-cat">EDITAR</span>
-            <span class="tool-arrow" aria-hidden="true">↗</span>
+                <dl class="m-song-specs">
+                  <div>
+                    <dt>Tempo</dt>
+                    <dd>{{ song.tempo ? song.tempo + ' BPM' : '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Compás</dt>
+                    <dd>{{ song.time_signature || '4/4' }}</dd>
+                  </div>
+                </dl>
+
+                <div class="m-song-actions">
+                  <a class="row-link" [routerLink]="getVisualizadorLink(song)">Abrir</a>
+                  @if (auth.isBandleader()) {
+                    <a class="row-link row-link-muted" routerLink="/modificar">Editar</a>
+                  }
+                </div>
+              </article>
+            }
+            @if (visibleCount() < filteredSongs().length) {
+              <button type="button" class="btn-studio mobile-show-more" (click)="verMas()">
+                Ver más
+              </button>
+            }
           </div>
-          <h3>Modificar<br />canciones</h3>
-          <p>Ajusta la tonalidad, corrige acordes y guarda la versión que te sirve.</p>
-          <span class="tool-cta">Editar <i aria-hidden="true">→</i></span>
-        </div>
+        }
+      </div>
+    </section>
 
-        <div class="tool-vis vis-edit" aria-hidden="true">
-          <span class="edit-key">TONO <b>+2</b></span>
-          <span class="edit-chord chord-a">Am</span>
-          <span class="edit-chord chord-b">F</span>
-          <span class="edit-chord chord-c">C</span>
-          <span class="edit-rule"></span>
-          <span class="edit-rule short"></span>
-        </div>
-      </a>
-
-      <a class="tool" routerLink="/metronomo">
-        <span class="tool-glow" aria-hidden="true"></span>
-        <div class="tool-copy">
-          <div class="tool-meta">
-            <span class="tool-index">03</span>
-            <span class="tool-cat">PRACTICAR</span>
-            <span class="tool-arrow" aria-hidden="true">↗</span>
+    <!-- Columna lateral: Proyectos DAW + Herramientas -->
+    <aside class="side-stack">
+      <section class="pane" aria-labelledby="daw-heading">
+        <div class="pane-head">
+          <div class="pane-title-wrap">
+            <h2 id="daw-heading" class="pane-title">Proyectos DAW</h2>
+            <span class="mono-count">{{ projects().length }}</span>
           </div>
-          <h3>Metrónomo</h3>
-          <p>Encuentra el pulso, cambia el compás y practica sin prisa.</p>
-          <span class="tool-cta">Marcar tempo <i aria-hidden="true">→</i></span>
+          <a class="head-link" routerLink="/daw">
+            <span>Ir al estudio</span>
+            <app-icon name="arrow-up-right" [size]="12" />
+          </a>
         </div>
 
-        <div class="tool-vis vis-tempo" aria-hidden="true">
-          <span class="tempo-arc"></span>
-          <span class="tempo-pendulum"></span>
-          <span class="tempo-bpm">72<small>BPM</small></span>
-          <span class="tempo-beat"></span>
+        <div class="compact-list">
+          @if (loadingProjects()) {
+            <div class="empty-row">Cargando proyectos…</div>
+          } @else if (projects().length === 0) {
+            <div class="empty-row">Sin proyectos multipista guardados.</div>
+          } @else {
+            @for (proj of projects(); track proj.id) {
+              <a class="list-row" routerLink="/daw">
+                <span class="list-main">{{ proj.name }}</span>
+                <span class="list-meta">
+                  <span>{{ proj.tempo }} BPM</span>
+                  <span>{{ proj.time_signature }}</span>
+                  <span>{{ proj.tracks.length }} pistas</span>
+                </span>
+              </a>
+            }
+          }
         </div>
-      </a>
+      </section>
 
-      <a class="tool tool-wide" routerLink="/daw">
-        <span class="tool-glow" aria-hidden="true"></span>
-        <div class="tool-copy">
-          <div class="tool-meta">
-            <span class="tool-index">04</span>
-            <span class="tool-cat">PRODUCIR</span>
-            <span class="tool-arrow" aria-hidden="true">↗</span>
-          </div>
-          <h3>Estudio <span class="tool-slash">/</span> DAW</h3>
-          <p>Graba pistas, ordena la mezcla y escucha cómo crece la idea.</p>
-          <span class="tool-cta">Abrir estudio <i aria-hidden="true">→</i></span>
+      <section class="pane" aria-labelledby="tools-heading">
+        <div class="pane-head">
+          <h2 id="tools-heading" class="pane-title">Módulos</h2>
         </div>
 
-        <div class="tool-vis vis-daw" aria-hidden="true">
-          <span class="lane"><b>01</b><i class="lane-wave wave-a"></i></span>
-          <span class="lane"><b>02</b><i class="lane-wave wave-b"></i></span>
-          <span class="lane"><b>03</b><i class="lane-wave wave-c"></i></span>
-          <span class="lane-playhead"></span>
-          <span class="lane-time">00:16</span>
+        <div class="compact-list">
+          @for (tool of visibleTools(); track tool.path) {
+            <a class="list-row" [routerLink]="tool.path">
+              <span class="tool-left">
+                <app-icon [name]="tool.icon" [size]="15" />
+                <span class="list-main">{{ tool.label }}</span>
+              </span>
+              <span class="list-desc">{{ tool.desc }}</span>
+            </a>
+          }
         </div>
-      </a>
-    </div>
-  </section>
-
-  <footer class="home-foot">
-    <span>ACORDES Y LETRAS</span>
-    <span class="foot-copy">HECHO PARA SEGUIR EL RITMO.</span>
-    <a routerLink="/visualizador">EMPIEZA A EXPLORAR ↗</a>
-  </footer>
+      </section>
+    </aside>
+  </div>
 </div>

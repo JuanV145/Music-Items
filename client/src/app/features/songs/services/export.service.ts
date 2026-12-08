@@ -95,10 +95,24 @@ export class ExportService {
     const structText = this.sanitizePdfText(song.structure || '').trim();
     const songText = this.sanitizePdfText(song.songText || '').trim();
 
-    const sections = this.applyViewToSections(
-      this.songParser.parseSong(songText).filter(s => s.label || s.blocks.length),
-      view
+    const { sections: builtSections } = this.songParser.buildSectionsForView(
+      songText,
+      structText,
+      view,
     );
+    const sections = builtSections.map((sec) => {
+      if (sec.missingContent) {
+        return { ...sec, blocks: [{ type: 'lyrics', text: 'Sección sin contenido' }] };
+      }
+      return {
+        ...sec,
+        blocks: sec.blocks.map((blk: any) =>
+          blk.type === 'pair' && blk.lyrics === null
+            ? { type: 'chords-only', chords: blk.chords }
+            : blk,
+        ),
+      };
+    });
     const structure = structText ? this.songParser.parseStructure(structText) : [];
 
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'p' });
@@ -385,9 +399,39 @@ export class ExportService {
       pdf.setTextColor(0, 0, 0);
     }
 
-    const safeTitle = title.replace(/[^\w\- ]/g, '').replace(/\s+/g, '_') || 'cifrado';
-    pdf.save(`${safeTitle}_cifrado.pdf`);
-    this.showStatus('✓ PDF descargado');
+    try {
+      const filename = this.buildPdfFilename(title, view, keyDisplay);
+      pdf.save(filename);
+      this.showStatus('✓ PDF descargado', 2500);
+    } catch (error) {
+      console.error('Error generando PDF:', error);
+      this.showStatus('No se pudo generar el PDF', 3500);
+    }
+  }
+
+  private buildPdfFilename(title: string, view: SongTextViewMode, keyDisplay: string): string {
+    const panelNames: Record<SongTextViewMode, string> = {
+      all: 'Practico',
+      complete: 'Practico-Completo',
+      lyrics: 'Solo-Letra',
+      'lyrics-complete': 'Solo-Letra-Completo',
+      chords: 'Solo-Acordes',
+      'chords-complete': 'Solo-Acordes-Completo',
+    };
+    const cleanPart = (raw: string, fallback: string) => {
+      const cleaned = raw
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\//g, '-')
+        .replace(/[\\:*?"<>|]/g, '')
+        .trim()
+        .replace(/\s+/g, '_');
+      return cleaned || fallback;
+    };
+    const safeTitle = cleanPart(title, 'Cancion');
+    const safePanel = panelNames[view] ?? 'Practico';
+    const safeKey = cleanPart(keyDisplay, 'C');
+    return `${safeTitle}_${safePanel}_${safeKey}.pdf`;
   }
 
   /**
@@ -440,7 +484,7 @@ export class ExportService {
    * que no aplican; las secciones que quedan vacías se omiten.
    */
   private applyViewToSections(sections: any[], view: SongTextViewMode): any[] {
-    if (view === 'all') return sections;
+    if (view === 'all' || view === 'complete') return sections;
 
     return sections
       .map(section => {

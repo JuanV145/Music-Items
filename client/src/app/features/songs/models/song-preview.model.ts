@@ -1,4 +1,10 @@
-export type SongTextViewMode = 'all' | 'lyrics' | 'chords';
+export type SongTextViewMode =
+  | 'all'
+  | 'complete'
+  | 'lyrics'
+  | 'lyrics-complete'
+  | 'chords'
+  | 'chords-complete';
 
 export interface SongPreviewData {
   title: string;

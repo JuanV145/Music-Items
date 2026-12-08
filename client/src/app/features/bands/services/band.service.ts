@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { Injectable, Optional, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import {
   AppUser,
   BandEvent,
@@ -8,23 +9,30 @@ import {
   BandMusician,
   BandNotificationPreview,
   BandNotificationResult,
+  BandRsvpStatus,
   CreateUserPayload,
   EventPayload,
   MusicianPayload,
+  PendingSubstitution,
   UpdateUserPayload,
 } from '../models/band.models';
 
 export interface BandAssignmentPayload {
   instrument_id: number;
-  musician_id: number;
+  musician_id?: number;
+  user_id?: number;
   slot_index?: number;
 }
 
 @Injectable({ providedIn: 'root' })
 export class BandService {
   private readonly apiUrl = '/api/bands';
+  readonly pendingSubstitutions = signal<PendingSubstitution[]>([]);
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    @Optional() private readonly auth?: AuthService,
+  ) {}
 
   async listInstruments(): Promise<BandInstrument[]> {
     const instruments = await firstValueFrom(
@@ -83,6 +91,84 @@ export class BandService {
     );
   }
 
+  updateAssignmentRsvp(
+    eventId: number,
+    assignmentId: number,
+    rsvpStatus: BandRsvpStatus,
+  ): Promise<BandEvent> {
+    return firstValueFrom(
+      this.http.patch<BandEvent>(
+        `${this.apiUrl}/events/${eventId}/assignments/${assignmentId}/rsvp`,
+        { rsvp_status: rsvpStatus },
+      ),
+    );
+  }
+
+  requestSubstitute(
+    eventId: number,
+    assignmentId: number,
+    target: { musician_id?: number; user_id?: number },
+  ): Promise<BandEvent> {
+    if (this.auth && !this.auth.isBandleader()) {
+      return Promise.reject(new Error('Solo el bandleader puede solicitar suplencias.'));
+    }
+    return firstValueFrom(
+      this.http.post<BandEvent>(
+        `${this.apiUrl}/events/${eventId}/assignments/${assignmentId}/substitute`,
+        target,
+      ),
+    );
+  }
+
+  retrySubstituteEmail(eventId: number, assignmentId: number): Promise<BandEvent> {
+    if (this.auth && !this.auth.isBandleader()) {
+      return Promise.reject(new Error('Solo el bandleader puede reintentar el envío.'));
+    }
+    return firstValueFrom(
+      this.http.post<BandEvent>(
+        `${this.apiUrl}/events/${eventId}/assignments/${assignmentId}/substitute/retry-email`,
+        {},
+      ),
+    );
+  }
+
+  cancelAssignmentRole(eventId: number, assignmentId: number): Promise<BandEvent> {
+    if (this.auth && !this.auth.isBandleader()) {
+      return Promise.reject(new Error('Solo el bandleader puede cancelar puestos.'));
+    }
+    return firstValueFrom(
+      this.http.post<BandEvent>(
+        `${this.apiUrl}/events/${eventId}/assignments/${assignmentId}/cancel`,
+        {},
+      ),
+    );
+  }
+
+  async refreshPendingSubstitutions(): Promise<PendingSubstitution[]> {
+    if (this.auth && !this.auth.isAuthenticated()) {
+      this.pendingSubstitutions.set([]);
+      return [];
+    }
+    try {
+      const list = await firstValueFrom(
+        this.http.get<PendingSubstitution[]>(`${this.apiUrl}/substitutions/pending`),
+      );
+      const safe = list ?? [];
+      this.pendingSubstitutions.set(safe);
+      return safe;
+    } catch {
+      this.pendingSubstitutions.set([]);
+      return [];
+    }
+  }
+
+  async respondToSubstitution(assignmentId: number, accept: boolean): Promise<void> {
+    await firstValueFrom(
+      this.http.post(`${this.apiUrl}/substitutions/${assignmentId}/respond`, { accept }),
+    );
+    await this.refreshPendingSubstitutions();
+  }
+
   previewNotifications(eventId: number): Promise<BandNotificationPreview> {
     return firstValueFrom(
       this.http.get<BandNotificationPreview>(
@@ -106,8 +192,14 @@ export class BandService {
     return firstValueFrom(this.http.post<AppUser>('/api/auth/users', payload));
   }
 
-  updateUser(userId: number, payload: UpdateUserPayload): Promise<AppUser> {
-    return firstValueFrom(this.http.put<AppUser>(`/api/auth/users/${userId}`, payload));
+  async updateUser(userId: number, payload: UpdateUserPayload): Promise<AppUser> {
+    const updated = await firstValueFrom(
+      this.http.put<AppUser>(`/api/auth/users/${userId}`, payload),
+    );
+    if (updated.new_access_token) {
+      this.auth?.updateStoredToken(updated.new_access_token);
+    }
+    return updated;
   }
 
   async deleteUser(userId: number): Promise<void> {

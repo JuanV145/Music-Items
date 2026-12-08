@@ -35,6 +35,14 @@ band_event_instruments = Table(
 )
 
 
+band_event_songs = Table(
+    "band_event_songs",
+    Base.metadata,
+    Column("event_id", Integer, ForeignKey("band_events.id"), primary_key=True),
+    Column("song_id", Integer, ForeignKey("songs.id"), primary_key=True),
+)
+
+
 class Song(Base):
     __tablename__ = "songs"
 
@@ -47,6 +55,7 @@ class Song(Base):
     time_signature = Column(String(10), nullable=False)  # e.g., "4/4", "3/4"
     structure = Column(Text, nullable=True)        # JSON or text structure
     chords_lyrics = Column(Text, nullable=False)   # The actual song content
+    youtube_url = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -61,6 +70,7 @@ class Song(Base):
             "time_signature": self.time_signature,
             "structure": self.structure,
             "chords_lyrics": self.chords_lyrics,
+            "youtube_url": self.youtube_url,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None
         }
@@ -213,6 +223,7 @@ class BandMusician(Base):
     )
     assignments = relationship(
         "BandEventAssignment",
+        foreign_keys="BandEventAssignment.musician_id",
         back_populates="musician",
         cascade="all, delete-orphan",
     )
@@ -238,6 +249,7 @@ class BandEvent(Base):
     name = Column(String(200), nullable=False)
     event_date = Column(Date, nullable=False)
     event_time = Column(Time, nullable=False)
+    location = Column(String(200), nullable=True)
     slot_quantities = Column(Text, nullable=False, default="{}", server_default="{}")
     last_notified_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -248,6 +260,11 @@ class BandEvent(Base):
         secondary=band_event_instruments,
         back_populates="events",
         order_by="BandInstrument.sort_order",
+    )
+    songs = relationship(
+        "Song",
+        secondary=band_event_songs,
+        order_by="Song.title",
     )
     assignments = relationship(
         "BandEventAssignment",
@@ -278,8 +295,20 @@ class BandEvent(Base):
             "name": self.name,
             "event_date": self.event_date.isoformat() if self.event_date else None,
             "event_time": self.event_time.strftime("%H:%M:%S") if self.event_time else None,
+            "location": self.location,
             "last_notified_at": self.last_notified_at.isoformat() if self.last_notified_at else None,
             "instruments": [instrument.to_dict() for instrument in sorted_instruments],
+            "songs": [
+                {
+                    "id": song.id,
+                    "title": song.title,
+                    "artist": song.artist,
+                    "key_root": song.key_root,
+                    "key_mode": song.key_mode,
+                    "youtube_url": song.youtube_url,
+                }
+                for song in sorted(self.songs, key=lambda item: (item.title.lower(), item.id))
+            ],
             "instrument_quantities": {
                 str(instrument.id): quantities.get(instrument.id, 1)
                 for instrument in sorted_instruments
@@ -315,12 +344,26 @@ class BandEventAssignment(Base):
     notified_at = Column(DateTime(timezone=True), nullable=True)
     rsvp_status = Column(String(20), nullable=False, default="pending", server_default="pending")
     rsvp_responded_at = Column(DateTime(timezone=True), nullable=True)
+    is_cancelled = Column(Boolean, nullable=False, default=False, server_default="0")
+    replaced_musician_name = Column(String(150), nullable=True)
+    substitute_musician_id = Column(Integer, ForeignKey("band_musicians.id"), nullable=True)
+    substitute_status = Column(String(20), nullable=True)
+    substitute_email_status = Column(String(20), nullable=True)
+    substitute_email_error = Column(String(300), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     event = relationship("BandEvent", back_populates="assignments")
     instrument = relationship("BandInstrument", back_populates="assignments")
-    musician = relationship("BandMusician", back_populates="assignments")
+    musician = relationship(
+        "BandMusician",
+        foreign_keys=[musician_id],
+        back_populates="assignments",
+    )
+    substitute_musician = relationship(
+        "BandMusician",
+        foreign_keys=[substitute_musician_id],
+    )
 
     def to_dict(self):
         return {
@@ -332,6 +375,14 @@ class BandEventAssignment(Base):
             "notified_at": self.notified_at.isoformat() if self.notified_at else None,
             "rsvp_status": self.rsvp_status or "pending",
             "rsvp_responded_at": self.rsvp_responded_at.isoformat() if self.rsvp_responded_at else None,
+            "is_cancelled": bool(self.is_cancelled),
+            "replaced_musician_name": self.replaced_musician_name,
+            "substitute_musician": (
+                self.substitute_musician.to_dict() if self.substitute_musician else None
+            ),
+            "substitute_status": self.substitute_status,
+            "substitute_email_status": self.substitute_email_status,
+            "substitute_email_error": self.substitute_email_error,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

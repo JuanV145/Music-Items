@@ -18,25 +18,36 @@ router = APIRouter(
 
 
 class UserCreateRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=150)
-    email: Optional[EmailStr] = None
+    username: str = Field(min_length=3, max_length=150)
+    email: EmailStr
     password: str = Field(min_length=4, max_length=128)
     role: Literal["bandleader", "user"] = "user"
 
     @field_validator("username")
     @classmethod
-    def trim_username(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("El nombre de usuario no puede estar vacío")
+    def validate_username(cls, value: str) -> str:
+        cleaned = auth.normalize_username(value)
+        if len(cleaned) < 3:
+            raise ValueError("El usuario debe tener al menos 3 caracteres")
         return cleaned
 
 
 class UserUpdateRequest(BaseModel):
+    username: Optional[str] = Field(default=None, min_length=3, max_length=150)
     role: Optional[Literal["bandleader", "user"]] = None
     is_active: Optional[bool] = None
     password: Optional[str] = Field(default=None, min_length=4, max_length=128)
     email: Optional[EmailStr] = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        cleaned = auth.normalize_username(value)
+        if len(cleaned) < 3:
+            raise ValueError("El usuario debe tener al menos 3 caracteres")
+        return cleaned
 
 
 class UserAdminResponse(BaseModel):
@@ -47,6 +58,7 @@ class UserAdminResponse(BaseModel):
     is_active: bool
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    new_access_token: Optional[str] = None
 
 
 @router.post("/token", response_model=dict)
@@ -86,8 +98,7 @@ def create_user(
     if existing:
         raise HTTPException(status_code=409, detail="Ya existe un usuario con ese nombre")
 
-    slug = "".join(ch for ch in payload.username.lower() if ch.isalnum()) or "user"
-    email = str(payload.email) if payload.email else f"{slug}@local.band"
+    email = str(payload.email).strip()
     email_taken = (
         db.query(models.User.id)
         .filter(func.lower(models.User.email) == email.lower())
@@ -130,6 +141,25 @@ def update_user(
         if payload.is_active is False:
             raise HTTPException(status_code=400, detail="No puedes desactivar tu propia cuenta")
 
+    old_email = (user.email or "").strip().lower()
+    old_username = user.username
+    has_missing_email = not old_email or old_email.endswith("@local.band")
+    if has_missing_email and payload.email is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Falta correo: debes ingresar un correo válido al editar este usuario",
+        )
+
+    if payload.username is not None:
+        username_taken = (
+            db.query(models.User.id)
+            .filter(func.lower(models.User.username) == payload.username.lower(), models.User.id != user_id)
+            .first()
+        )
+        if username_taken:
+            raise HTTPException(status_code=409, detail="Ya existe un usuario con ese nombre")
+        user.username = payload.username
+
     if payload.role is not None:
         user.role = payload.role
     if payload.is_active is not None:
@@ -137,19 +167,58 @@ def update_user(
     if payload.password is not None:
         user.hashed_password = auth.get_password_hash(payload.password)
     if payload.email is not None:
-        email = str(payload.email)
+        email = str(payload.email).strip()
         taken = (
             db.query(models.User.id)
             .filter(func.lower(models.User.email) == email.lower(), models.User.id != user_id)
             .first()
         )
         if taken:
+            db.rollback()
             raise HTTPException(status_code=409, detail="Ya existe un usuario con ese correo")
         user.email = email
 
-    db.commit()
+    new_email_lower = (user.email or "").strip().lower()
+    if old_email and (user.username != old_username or new_email_lower != old_email):
+        musician = (
+            db.query(models.BandMusician)
+            .filter(func.lower(models.BandMusician.email) == old_email)
+            .first()
+        )
+        if musician is not None:
+            if new_email_lower != old_email:
+                musician_taken = (
+                    db.query(models.BandMusician.id)
+                    .filter(
+                        func.lower(models.BandMusician.email) == new_email_lower,
+                        models.BandMusician.id != musician.id,
+                    )
+                    .first()
+                )
+                if musician_taken:
+                    db.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Ya existe un músico con ese correo",
+                    )
+            musician.name = user.username
+            musician.email = user.email
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="El nombre de usuario o el correo ya está en uso",
+        )
     db.refresh(user)
-    return user.to_dict()
+    response = user.to_dict()
+    if user.id == current_user.id and user.username != old_username:
+        response["new_access_token"] = auth.create_access_token(
+            data={"sub": user.username, "role": user.role or "bandleader"}
+        )
+    return response
 
 
 @router.delete("/users/{user_id}")

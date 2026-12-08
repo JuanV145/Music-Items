@@ -13,8 +13,8 @@
   visibility: hidden;
   border: 0;
   border-radius: 1px;
-  background: var(--atril-deep);
-  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.46);
+  background: var(--bg);
+  box-shadow: none;
   opacity: 0;
   pointer-events: none;
   transform: translateX(10px);
@@ -32,7 +32,7 @@
   width: 30%;
   flex-basis: 30%;
   visibility: visible;
-  border: 1px solid var(--atril-line);
+  border-left: 1px solid var(--border);
   opacity: 1;
   pointer-events: auto;
   transform: none;
@@ -47,26 +47,30 @@
 .panel-youtube .panel-header {
   display: flex;
   flex: 0 0 auto;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
-  padding: 0.65rem 0.9rem;
-  border-bottom: 1px solid var(--atril-line);
-  background: none;
+  height: 36px;
+  padding: 0 0.85rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .panel-kicker {
-  color: var(--atril-brass);
+  color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 0.5rem;
-  letter-spacing: 0.2em;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .panel-title {
-  color: var(--text);
-  font-family: var(--font-accent);
-  font-size: 1.05rem;
-  font-weight: 400;
+  color: var(--text-dim);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   line-height: 1;
 }
 
@@ -161,19 +165,7 @@
   justify-content: center;
   box-sizing: border-box;
   padding: 1.5rem;
-  background-image:
-    repeating-linear-gradient(180deg,
-      transparent 0 24px,
-      rgba(196, 181, 253, 0.06) 24px 25px,
-      transparent 25px 35px,
-      rgba(196, 181, 253, 0.06) 35px 36px,
-      transparent 36px 46px,
-      rgba(196, 181, 253, 0.06) 46px 47px,
-      transparent 47px 57px,
-      rgba(196, 181, 253, 0.06) 57px 58px,
-      transparent 58px 68px,
-      rgba(196, 181, 253, 0.06) 68px 69px,
-      transparent 69px 108px);
+  background: var(--bg);
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 0.62rem;
@@ -193,4 +185,19 @@
 @media (prefers-reduced-motion: reduce) {
   .panel-youtube,
   .panel-youtube.open { transition-duration: 0.01ms; }
+}
+
+@media (max-width: 768px) {
+  .panel-youtube.open {
+    width: calc(100% - 1rem);
+    max-width: 100%;
+    flex: 0 0 auto;
+  }
+
+  .youtube-player {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    flex: 0 0 auto;
+  }
 }

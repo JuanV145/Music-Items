@@ -6,15 +6,18 @@
     </div>
 
     <div class="view-controls" *ngIf="showViewControls" role="group" aria-label="Contenido visible de la canción">
-      <button type="button" class="view-button" [class.active]="viewMode === 'all'"
-        [attr.aria-pressed]="viewMode === 'all'" (click)="setViewMode('all')"
-        title="Mostrar acordes y letra">Todo</button>
-      <button type="button" class="view-button" [class.active]="viewMode === 'lyrics'"
-        [attr.aria-pressed]="viewMode === 'lyrics'" (click)="setViewMode('lyrics')"
-        title="Ocultar los acordes y mostrar solo la letra">Solo letra</button>
-      <button type="button" class="view-button" [class.active]="viewMode === 'chords'"
-        [attr.aria-pressed]="viewMode === 'chords'" (click)="setViewMode('chords')"
-        title="Ocultar la letra y mostrar solo los acordes">Solo acordes</button>
+      <button type="button" class="view-button" [class.active]="baseViewMode === 'all'"
+        [attr.aria-pressed]="baseViewMode === 'all'" (click)="selectBaseView('all')"
+        [title]="isCompleteView ? 'Práctico completo' : 'Práctico'">Práctico</button>
+      <button type="button" class="view-button" [class.active]="baseViewMode === 'lyrics'"
+        [attr.aria-pressed]="baseViewMode === 'lyrics'" (click)="selectBaseView('lyrics')"
+        [title]="isCompleteView ? 'Solo letra completo' : 'Solo letra'">Solo letra</button>
+      <button type="button" class="view-button" [class.active]="baseViewMode === 'chords'"
+        [attr.aria-pressed]="baseViewMode === 'chords'" (click)="selectBaseView('chords')"
+        [title]="isCompleteView ? 'Solo acordes completo' : 'Solo acordes'">Solo acordes</button>
+      <button type="button" class="view-button" [class.active]="isCompleteView"
+        [attr.aria-pressed]="isCompleteView" (click)="toggleCompleteView()"
+        title="Seguir la estructura completa y repeticiones de la canción">Completo</button>
     </div>
 
     <div class="zoom-controls" role="group" aria-label="Controles de zoom de la vista previa">
@@ -35,7 +38,9 @@
 
   <div class="preview-scroll">
     <div class="preview-empty" *ngIf="!hasContent" role="status">
-      <span class="preview-empty-mark" aria-hidden="true">♫</span>
+      <span class="preview-empty-mark" aria-hidden="true">
+        <app-icon name="music" [size]="28" />
+      </span>
       <strong>El cifrado está en blanco</strong>
       <span>Carga una canción o escribe el cifrado para verlo aquí.</span>
     </div>

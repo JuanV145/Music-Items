@@ -23,7 +23,16 @@ export class YoutubeService {
       iv_load_policy: '3'
     });
 
-    return `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+    return `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+  }
+
+  normalizeUrl(url: string | null | undefined): string | null {
+    const trimmed = (url ?? '').trim();
+    if (!trimmed) {
+      return null;
+    }
+    const videoId = this.extractYouTubeVideoId(trimmed);
+    return videoId ? `https://youtu.be/${videoId}` : null;
   }
 
   extractYouTubeVideoId(url: string): string | null {
@@ -49,8 +58,6 @@ export class YoutubeService {
           videoId = parsedUrl.pathname.split('/embed/')[1];
         } else if (parsedUrl.pathname.startsWith('/shorts/')) {
           videoId = parsedUrl.pathname.split('/shorts/')[1];
-        } else if (parsedUrl.pathname.startsWith('/live/')) {
-          videoId = parsedUrl.pathname.split('/live/')[1];
         }
       }
 

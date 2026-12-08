@@ -17,6 +17,8 @@ import { ExportService } from '../../services/export.service';
 import { FileImportService } from '../../services/file-import.service';
 import { StatusService } from '../../services/status.service';
 import { SongFormService } from '../../services/song-form.service';
+import { YoutubeService } from '../../services/youtube.service';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { EditorPanelComponent } from '../../components/editor-panel/editor-panel';
 import { SongPreviewComponent } from '../../components/song-preview/song-preview';
 import { SongPreviewData } from '../../models/song-preview.model';
@@ -40,6 +42,8 @@ import { TransposeResult } from '../../models/transpose-result.model';
 })
 export class ModificarComponent implements OnInit, OnDestroy, AfterViewInit {
   private songFormService = inject(SongFormService);
+  private youtubeService = inject(YoutubeService);
+  protected auth = inject(AuthService);
   headerForm!: FormGroup;
 
   songId: number | null = null;
@@ -74,7 +78,8 @@ export class ModificarComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnInit(): void {
-    const idParam = this.route.snapshot.paramMap.get('id');
+    const idParam =
+      this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('id');
     if (idParam) {
       this.songId = Number(idParam);
       this.loadSong(this.songId);
@@ -121,6 +126,21 @@ export class ModificarComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
+    const rawYoutubeUrl = String(this.headerForm.get('youtubeUrl')?.value ?? '').trim();
+    const normalizedYoutubeUrl = rawYoutubeUrl
+      ? this.youtubeService.normalizeUrl(rawYoutubeUrl)
+      : null;
+    if (rawYoutubeUrl && !normalizedYoutubeUrl) {
+      this.statusService.show(
+        'Enlace de YouTube no válido. Usa youtube.com/watch?v=, youtu.be/, /embed/ o /shorts/.',
+        4000,
+      );
+      return;
+    }
+    if (normalizedYoutubeUrl && normalizedYoutubeUrl !== rawYoutubeUrl) {
+      this.headerForm.patchValue({ youtubeUrl: normalizedYoutubeUrl }, { emitEvent: false });
+    }
+
     const existingId = this.songId;
     const wasExisting = existingId !== null;
     const songData = this.songFormService.toSong(
@@ -129,6 +149,7 @@ export class ModificarComponent implements OnInit, OnDestroy, AfterViewInit {
       this.songContent,
       this.songId
     );
+    songData.youtube_url = normalizedYoutubeUrl;
 
     try {
       const savedSong = existingId !== null

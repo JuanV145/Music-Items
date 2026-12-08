@@ -71,6 +71,8 @@ export class DawService implements OnDestroy {
   private playbackStartPosition = 0;
   /** Posición a la que reanudar tras una tarea larga (null = no reanudar). */
   private resumePosition: number | null = null;
+  /** Si está activo, al llegar al final de la sesión vuelve al inicio en bucle. */
+  loopEnabled = false;
 
   // Deshacer / rehacer
   private readonly historyLimit = DAW_HISTORY_LIMIT;
@@ -457,6 +459,10 @@ export class DawService implements OnDestroy {
     const current = this.calculatePlaybackTime();
     const duration = this.getProjectDuration();
     if (current >= duration) {
+      if (this.loopEnabled && duration > 0) {
+        this.seek(0, true);
+        return;
+      }
       this.stop(false);
       this.state.currentTime = duration;
       return;
@@ -478,6 +484,19 @@ export class DawService implements OnDestroy {
     this.pushHistory('project:tempo');
     this.state.tempo = next;
     this.state.revision++;
+  }
+
+  setTimeSignature(signature: string): void {
+    const clean = signature.trim() || '4/4';
+    if (clean === this.state.timeSignature) return;
+    this.pushHistory('project:timeSignature');
+    this.state.timeSignature = clean;
+    this.state.revision++;
+  }
+
+  toggleLoop(): boolean {
+    this.loopEnabled = !this.loopEnabled;
+    return this.loopEnabled;
   }
 
   setMasterVolume(volume: number): void {

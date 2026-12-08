@@ -29,7 +29,8 @@ export class SongFormService {
             key: song.key_root || 'C',
             mode: song.key_mode || '',
             tempo: song.tempo || '120',
-            time: song.time_signature || '4/4'
+            time: song.time_signature || '4/4',
+            youtubeUrl: song.youtube_url || ''
         });
     }
 
@@ -59,7 +60,8 @@ export class SongFormService {
             tempo: String(values.tempo || '120'),
             time_signature: values.time || '4/4',
             structure: structureContent || null,
-            chords_lyrics: songContent || ''
+            chords_lyrics: songContent || '',
+            youtube_url: (values.youtubeUrl || '').trim() || null
         };
 
         if (songId !== null && songId !== undefined) {

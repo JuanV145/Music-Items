@@ -1,72 +1,61 @@
 <div class="bands-page">
-  <header class="bands-header">
-    <p class="kicker">
-      <span class="led" aria-hidden="true"></span>
-      <span>06 / GRUPOS MUSICALES</span>
-      <span class="kicker-rule" aria-hidden="true"></span>
-      <span class="kicker-meta">PLANTILLA · FECHAS · CONVOCATORIAS</span>
-    </p>
+  <header class="bands-topbar">
+    <div class="topbar-left">
+      <h1>Gestión de Bandas</h1>
 
-    <div class="header-grid">
-      <div>
-        <h1>Gestión de <em>Bandas</em>.</h1>
-        <p class="header-intro">
-          Organiza quién toca qué, arma la formación de cada fecha y convoca al equipo sin salir del
-          estudio.
-        </p>
-      </div>
-
-      <dl class="header-stats" aria-label="Resumen de la banda">
-        <div>
-          <dt>Músicos</dt>
-          <dd>{{ musicians().length }}</dd>
-        </div>
-        <div>
-          <dt>Instrumentos</dt>
-          <dd>{{ instruments().length }}</dd>
-        </div>
-        <div>
-          <dt>Fechas</dt>
-          <dd>{{ events().length }}</dd>
-        </div>
-      </dl>
+      <nav class="tab-bar" role="tablist" aria-label="Secciones de gestión de bandas">
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'musicos'"
+          [class.is-active]="activeTab() === 'musicos'"
+          (click)="setTab('musicos')"
+        >
+          <span>Músicos e instrumentos</span>
+          <span class="tab-count">{{ musicians().length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'fechas'"
+          [class.is-active]="activeTab() === 'fechas'"
+          (click)="setTab('fechas')"
+        >
+          <span>Fechas y formación</span>
+          <span class="tab-count">{{ events().length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'usuarios'"
+          [class.is-active]="activeTab() === 'usuarios'"
+          (click)="setTab('usuarios')"
+        >
+          <span>Usuarios y accesos</span>
+          <span class="tab-count">{{ users().length }}</span>
+        </button>
+      </nav>
     </div>
 
-    <nav class="tab-bar" role="tablist" aria-label="Secciones de gestión de bandas">
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'musicos'"
-        [class.is-active]="activeTab() === 'musicos'"
-        (click)="setTab('musicos')"
-      >
-        <span class="tab-index">01</span>
-        Músicos e instrumentos
-        <span class="tab-count">{{ musicians().length }}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'fechas'"
-        [class.is-active]="activeTab() === 'fechas'"
-        (click)="setTab('fechas')"
-      >
-        <span class="tab-index">02</span>
-        Fechas y formación
-        <span class="tab-count">{{ events().length }}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'usuarios'"
-        [class.is-active]="activeTab() === 'usuarios'"
-        (click)="setTab('usuarios')"
-      >
-        <span class="tab-index">03</span>
-        Usuarios y accesos
-        <span class="tab-count">{{ users().length }}</span>
-      </button>
-    </nav>
+    <div class="topbar-right">
+      <div class="header-stats" aria-label="Resumen de la banda">
+        <span><b>{{ musicians().length }}</b> músicos</span>
+        <span><b>{{ instruments().length }}</b> instrumentos</span>
+        <span><b>{{ events().length }}</b> fechas</span>
+      </div>
+
+      @if (activeTab() === 'musicos') {
+        <button type="button" class="btn btn-primary small" (click)="openMusicianDialog()">
+          <app-icon name="plus" [size]="13" />
+          <span>Añadir músico</span>
+        </button>
+      } @else if (activeTab() === 'fechas') {
+        <button type="button" class="btn btn-primary small" (click)="openEventDialog()">
+          <app-icon name="plus" [size]="13" />
+          <span>Nueva fecha</span>
+        </button>
+      }
+    </div>
   </header>
 
   @if (toast(); as message) {
@@ -90,45 +79,37 @@
       <button type="button" class="btn btn-primary" (click)="loadAll()">Reintentar</button>
     </section>
   } @else if (activeTab() === 'musicos') {
-    <section class="band-card matrix-card" aria-labelledby="matrix-title">
-      <header class="card-head">
-        <div>
-          <span class="card-index">01 / PLANTILLA</span>
-          <h2 id="matrix-title">Quién toca qué</h2>
-          <p>
-            Marca directamente en la matriz o edita la ficha del músico para ajustar sus
-            instrumentos.
-          </p>
+    <section class="band-pane" aria-labelledby="matrix-title">
+      <div class="pane-toolbar">
+        <div class="pane-title-group">
+          <h2 id="matrix-title" class="pane-heading">Matriz de instrumentos</h2>
+          <span class="pane-sub">Marca quién toca cada instrumento</span>
         </div>
-        <button type="button" class="btn btn-primary" (click)="openMusicianDialog()">
-          <span aria-hidden="true">＋</span>
-          Añadir músico
-        </button>
-      </header>
 
-      <form class="instrument-bar" (submit)="addInstrument($event)">
-        <div class="instrument-field">
-          <label for="newInstrument">Nuevo instrumento</label>
+        <form class="inline-add-form" (submit)="addInstrument($event)">
+          <label class="sr-only" for="newInstrument">Nuevo instrumento</label>
           <input
             id="newInstrument"
             name="newInstrument"
             type="text"
             maxlength="80"
             autocomplete="off"
-            placeholder="Ej. Saxo, Teclados, Violín…"
+            placeholder="Nuevo instrumento (ej. Saxo, Teclado)…"
             [ngModel]="instrumentName()"
             (ngModelChange)="instrumentName.set($event)"
           />
-        </div>
-        <button type="submit" class="btn btn-quiet" [disabled]="instrumentSaving()">
-          {{ instrumentSaving() ? 'Añadiendo…' : '＋ Añadir columna' }}
-        </button>
-        <p class="instrument-help">Se añadirá como una columna nueva en la matriz al instante.</p>
-      </form>
+          <button type="submit" class="btn btn-quiet small" [disabled]="instrumentSaving()">
+            <app-icon name="plus" [size]="12" />
+            <span>{{ instrumentSaving() ? 'Añadiendo…' : 'Añadir columna' }}</span>
+          </button>
+        </form>
+      </div>
 
       @if (!instruments().length) {
         <div class="empty-panel">
-          <span class="empty-mark" aria-hidden="true">♬</span>
+          <span class="empty-mark" aria-hidden="true">
+            <app-icon name="music" [size]="20" />
+          </span>
           <h3>Todavía no hay instrumentos</h3>
           <p>Crea el primero para empezar a relacionar músicos y puestos.</p>
         </div>
@@ -179,7 +160,8 @@
                       title="Editar músico"
                       (click)="openMusicianDialog(musician)"
                     >
-                      Editar
+                      <app-icon name="pencil" [size]="12" />
+                      <span>Editar</span>
                     </button>
                     <button
                       type="button"
@@ -187,7 +169,8 @@
                       title="Eliminar músico"
                       (click)="askDelete('musician', musician.id, musician.name)"
                     >
-                      Eliminar
+                      <app-icon name="trash" [size]="12" />
+                      <span>Eliminar</span>
                     </button>
                   </td>
                 </tr>
@@ -201,6 +184,48 @@
             </tbody>
           </table>
         </div>
+        <div class="mobile-musician-list">
+          @for (musician of musicians(); track musician.id) {
+            <article class="mobile-musician-card">
+              <header class="mobile-card-head">
+                <span class="avatar" aria-hidden="true">{{ musician.name.charAt(0).toUpperCase() }}</span>
+                <div class="musician-copy">
+                  <strong>{{ musician.name }}</strong>
+                  <a [href]="'mailto:' + musician.email">{{ musician.email }}</a>
+                </div>
+              </header>
+              <div class="mobile-card-instruments">
+                @for (instrument of instruments(); track instrument.id) {
+                  <label class="mobile-inst-chip" [class.is-checked]="hasInstrument(musician, instrument.id)">
+                    <input
+                      type="checkbox"
+                      [checked]="hasInstrument(musician, instrument.id)"
+                      [disabled]="isMatrixSaving(musician.id)"
+                      (change)="toggleMatrix(musician, instrument.id, $event)"
+                    />
+                    <span>{{ instrument.name }}</span>
+                  </label>
+                }
+              </div>
+              <div class="mobile-card-actions">
+                <button type="button" class="icon-btn" (click)="openMusicianDialog(musician)">
+                  <app-icon name="pencil" [size]="13" />
+                  <span>Editar</span>
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn is-danger"
+                  (click)="askDelete('musician', musician.id, musician.name)"
+                >
+                  <app-icon name="trash" [size]="13" />
+                  <span>Eliminar</span>
+                </button>
+              </div>
+            </article>
+          } @empty {
+            <div class="matrix-empty">No hay músicos todavía. Añade el primero para empezar.</div>
+          }
+        </div>
         <footer class="matrix-foot">
           <span>{{ musicians().length }} músico(s)</span>
           <span>{{ instruments().length }} instrumento(s)</span>
@@ -210,14 +235,12 @@
     </section>
   } @else if (activeTab() === 'fechas') {
     <div class="events-layout">
-      <aside class="band-card event-list-card" aria-labelledby="events-title">
-        <header class="card-head compact">
-          <div>
-            <span class="card-index">02 / FECHAS</span>
-            <h2 id="events-title">Próximas citas</h2>
-          </div>
-          <button type="button" class="btn btn-primary small" (click)="openEventDialog()">
-            ＋ Nueva
+      <aside class="band-pane event-list-card" aria-labelledby="events-title">
+        <header class="pane-toolbar">
+          <h2 id="events-title" class="pane-heading">Fechas programadas</h2>
+          <button type="button" class="btn btn-quiet small" (click)="openEventDialog()">
+            <app-icon name="plus" [size]="12" />
+            <span>Nueva</span>
           </button>
         </header>
 
@@ -240,9 +263,9 @@
             </button>
           } @empty {
             <div class="event-empty">
-              <span aria-hidden="true">◷</span>
+              <app-icon name="calendar" [size]="20" />
               <p>Aún no hay fechas. Crea una para armar la banda.</p>
-              <button type="button" class="btn btn-quiet" (click)="openEventDialog()">
+              <button type="button" class="btn btn-quiet small" (click)="openEventDialog()">
                 Crear primera fecha
               </button>
             </div>
@@ -250,24 +273,41 @@
         </div>
       </aside>
 
-      <section class="band-card event-detail" aria-labelledby="event-detail-title">
+      <section class="band-pane event-detail" aria-labelledby="event-detail-title">
         @if (selectedEvent(); as event) {
           <header class="event-detail-head">
             <div>
-              <span class="card-index">FORMACIÓN PARA LA FECHA</span>
               <h2 id="event-detail-title">{{ event.name }}</h2>
               <p class="event-when">
-                <span aria-hidden="true">◷</span>
+                <app-icon name="clock" [size]="12" />
                 {{ eventDateLabel(event) }} · {{ eventTimeLabel(event) }}
+                @if (event.location) {
+                  · {{ event.location }}
+                }
               </p>
             </div>
-            <button
-              type="button"
-              class="icon-btn is-danger"
-              (click)="askDelete('event', event.id, event.name)"
-            >
-              Eliminar fecha
-            </button>
+            <div class="event-secondary-wrap">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Más acciones"
+                (click)="showSecondaryActions.set(!showSecondaryActions())"
+              >
+                ···
+              </button>
+              @if (showSecondaryActions()) {
+                <div class="event-secondary-menu">
+                  <button
+                    type="button"
+                    class="icon-btn is-danger"
+                    (click)="showSecondaryActions.set(false); askDelete('event', event.id, event.name)"
+                  >
+                    <app-icon name="trash" [size]="12" />
+                    <span>Eliminar fecha</span>
+                  </button>
+                </div>
+              }
+            </div>
           </header>
 
           <div class="status-strip">
@@ -332,7 +372,9 @@
 
           @if (!event.instruments.length) {
             <div class="empty-panel">
-              <span class="empty-mark" aria-hidden="true">♬</span>
+              <span class="empty-mark" aria-hidden="true">
+                <app-icon name="music" [size]="20" />
+              </span>
               <h3>Esta fecha no tiene puestos definidos</h3>
               <p>Crea una nueva fecha seleccionando los instrumentos necesarios.</p>
             </div>
@@ -376,40 +418,187 @@
                     }
                   </div>
 
+                  <label class="slot-label" [for]="'search-' + slot.key">
+                    Buscar usuario asignado
+                  </label>
+                  <input
+                    type="search"
+                    class="slot-select slot-user-search"
+                    [id]="'search-' + slot.key"
+                    placeholder="Buscar por nombre o correo…"
+                    [ngModel]="slotUserSearch()[slot.key] ?? ''"
+                    (ngModelChange)="setSlotUserSearch(slot.key, $event)"
+                    [ngModelOptions]="{ standalone: true }"
+                  />
                   <label class="slot-label" [for]="'assignment-' + slot.key">
-                    Persona asignada
+                    Usuario (Usuarios y accesos)
+                    @if (isOrphanAssignment(slot)) {
+                      <span class="rsvp-badge is-declined">Sin usuario: {{ slot.musician?.name }}</span>
+                    }
                   </label>
                   <select
                     class="slot-select"
                     [id]="'assignment-' + slot.key"
-                    [ngModel]="assignmentFor(slot.instrument.id, slot.slotIndex)"
-                    (ngModelChange)="setAssignment(slot.instrument.id, slot.slotIndex, $event)"
+                    [ngModel]="selectedUserIdForSlot(slot)"
+                    (ngModelChange)="selectUserForSlot(slot.instrument.id, slot.slotIndex, $event)"
                     [ngModelOptions]="{ standalone: true }"
                   >
-                    <option [ngValue]="null">Sin asignar</option>
-                    @if (eligibleMusicians(slot.instrument.id).length) {
-                      <optgroup label="Tocan este instrumento">
-                        @for (musician of eligibleMusicians(slot.instrument.id); track musician.id) {
-                          <option [ngValue]="musician.id">{{ musician.name }}</option>
-                        }
-                      </optgroup>
-                    }
-                    @if (otherMusicians(slot.instrument.id).length) {
-                      <optgroup label="Otros músicos disponibles">
-                        @for (musician of otherMusicians(slot.instrument.id); track musician.id) {
-                          <option [ngValue]="musician.id">{{ musician.name }}</option>
-                        }
-                      </optgroup>
+                    <option [ngValue]="null">
+                      {{ isOrphanAssignment(slot) ? 'Sin usuario (reemplazar)…' : 'Sin asignar' }}
+                    </option>
+                    @for (user of filteredUsersForSlot(slot.key); track user.id) {
+                      <option [ngValue]="user.id">
+                        {{ user.username }} · {{ isMissingEmail(user) ? 'Falta correo' : user.email }}
+                      </option>
                     }
                   </select>
-
-                  @if (!eligibleMusicians(slot.instrument.id).length) {
-                    <p class="slot-warning">
-                      Nadie tiene marcado este instrumento; puedes asignar a otro músico.
-                    </p>
+                  @if (
+                    !assignmentsDirty() &&
+                    savedAssignmentIdFor(slot.instrument.id, slot.musician?.id, slot.slotIndex);
+                    as assignmentId
+                  ) {
+                    <label class="slot-label" [for]="'rsvp-' + slot.key">Confirmación</label>
+                    <select
+                      class="slot-select"
+                      [id]="'rsvp-' + slot.key"
+                      [disabled]="rsvpSavingIds().has(assignmentId)"
+                      [ngModel]="rsvpStatusFor(slot.instrument.id, slot.musician!.id, slot.slotIndex)"
+                      (ngModelChange)="changeAssignmentRsvp(assignmentId, $event)"
+                      [ngModelOptions]="{ standalone: true }"
+                    >
+                      <option value="pending">Pendiente</option>
+                      <option value="confirmed">Confirmado</option>
+                      <option value="declined">No asiste</option>
+                    </select>
                   }
                 </article>
               }
+            </div>
+          }
+
+          @if (availableSongs().length) {
+            <div class="summary">
+              <div class="summary-head">
+                <span>Canciones de la fecha</span>
+                <strong>{{ (event.songs ?? []).length }}</strong>
+              </div>
+              <input
+                type="search"
+                class="slot-select"
+                style="min-height: 44px; margin-bottom: 0.65rem;"
+                placeholder="Buscar canción o clave…"
+                aria-label="Buscar canciones de la fecha"
+                [ngModel]="songSearch()"
+                (ngModelChange)="songSearch.set($event)"
+                [ngModelOptions]="{ standalone: true }"
+              />
+              @if (filteredAvailableSongs().length) {
+                <div class="check-grid">
+                  @for (song of filteredAvailableSongs(); track song.id ?? song.title) {
+                    @if (song.id != null) {
+                      <label class="check-pill">
+                        <input
+                          type="checkbox"
+                          [disabled]="eventSongsSaving()"
+                          [checked]="isSelectedEventSong(song.id)"
+                          (change)="toggleSelectedEventSong(song.id, $event)"
+                        />
+                        <span>{{ song.title }} ({{ song.key_root }}{{ song.key_mode === 'minor' ? 'm' : '' }})</span>
+                      </label>
+                    }
+                  }
+                </div>
+              } @else {
+                <p class="summary-note">Sin resultados</p>
+              }
+            </div>
+          }
+
+          @if ((auth?.isBandleader() ?? true) && pendingSubstitutions().length) {
+            <div class="summary">
+              <div class="summary-head">
+                <span>Pendientes de suplencia</span>
+                <strong>{{ pendingSubstitutions().length }}</strong>
+              </div>
+              <ul class="sub-pending-list">
+                @for (item of pendingSubstitutions(); track item.assignment.id) {
+                  <li style="flex-direction: column; align-items: stretch; gap: 0.5rem;">
+                    <div>
+                      <strong>{{ item.event.name }}</strong>
+                      <span class="summary-note">
+                        · {{ eventShortDate(item.event) }} · {{ item.assignment.instrument.name }} · No puede: {{ item.assignment.musician.name }}
+                      </span>
+                    </div>
+                    @if (item.assignment.substitute_status === 'pending' && item.assignment.substitute_musician) {
+                      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                        <span class="rsvp-badge is-pending">
+                          Esperando respuesta de {{ item.assignment.substitute_musician.name }}
+                        </span>
+                        @if (item.assignment.substitute_email_status === 'failed') {
+                          <span class="rsvp-badge is-declined">Correo no enviado</span>
+                          <button
+                            type="button"
+                            class="btn btn-quiet small"
+                            style="min-height: 44px;"
+                            [disabled]="substituteSavingIds().has(item.assignment.id)"
+                            (click)="retrySubstituteEmail(item.event.id, item.assignment.id)"
+                          >
+                            Reintentar correo
+                          </button>
+                        }
+                      </div>
+                    } @else {
+                      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                        <input
+                          type="search"
+                          class="slot-select"
+                          style="min-height: 44px;"
+                          placeholder="Buscar suplente por nombre o correo…"
+                          aria-label="Buscar suplente"
+                          [ngModel]="substituteUserSearch()[item.assignment.id] ?? ''"
+                          (ngModelChange)="setSubstituteUserSearch(item.assignment.id, $event)"
+                          [ngModelOptions]="{ standalone: true }"
+                        />
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                          <select
+                            class="slot-select"
+                            style="flex: 1; min-width: 180px; min-height: 44px;"
+                            aria-label="Elegir suplente"
+                            [ngModel]="substituteDraft()[item.assignment.id] ?? null"
+                            (ngModelChange)="setSubstituteDraft(item.assignment.id, $event)"
+                            [ngModelOptions]="{ standalone: true }"
+                          >
+                            <option [ngValue]="null">Elegir suplente…</option>
+                            @for (user of availableSubstituteUsersFor(item.event, item.assignment.id); track user.id) {
+                              <option [ngValue]="user.id">
+                                {{ user.username }} · {{ isMissingEmail(user) ? 'Falta correo' : user.email }}
+                              </option>
+                            }
+                          </select>
+                          <button
+                            type="button"
+                            class="btn btn-primary small"
+                            style="min-height: 44px;"
+                            [disabled]="!substituteDraft()[item.assignment.id] || substituteSavingIds().has(item.assignment.id)"
+                            (click)="sendSubstituteRequest(item.event.id, item.assignment.id)"
+                          >
+                            Solicitar suplencia
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-quiet small"
+                            style="min-height: 44px;"
+                            [disabled]="substituteSavingIds().has(item.assignment.id)"
+                            (click)="cancelRoleInEvent(item.event.id, item.assignment.id)"
+                          >
+                            Cancelar instrumento en este evento
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
             </div>
           }
 
@@ -436,16 +625,18 @@
               [disabled]="!canNotify()"
               (click)="openNotificationPreview()"
             >
-              <span aria-hidden="true">✉</span>
-              Notificar a la banda
+              <app-icon name="mail" [size]="13" />
+              <span>Notificar a la banda</span>
             </button>
           </footer>
         } @else {
           <div class="empty-panel detail-empty">
-            <span class="empty-mark" aria-hidden="true">◷</span>
+            <span class="empty-mark" aria-hidden="true">
+              <app-icon name="calendar" [size]="20" />
+            </span>
             <h3>Selecciona una fecha</h3>
             <p>Crea una nueva fecha o elige una de la lista para armar la banda.</p>
-            <button type="button" class="btn btn-primary" (click)="openEventDialog()">
+            <button type="button" class="btn btn-primary small" (click)="openEventDialog()">
               Crear fecha
             </button>
           </div>
@@ -453,18 +644,13 @@
       </section>
     </div>
   } @else {
-    <section class="band-card matrix-card" aria-labelledby="users-title">
-      <header class="card-head">
-        <div>
-          <span class="card-index">03 / ACCESOS</span>
-          <h2 id="users-title">Usuarios de la aplicación</h2>
-          <p>
-            Crea cuentas para tu equipo directamente en la base de datos y define quién es
-            <strong>bandleader</strong> (acceso total) o <strong>user</strong> (solo Inicio,
-            Canciones, Tempo y Estudio).
-          </p>
+    <section class="band-pane" aria-labelledby="users-title">
+      <div class="pane-toolbar">
+        <div class="pane-title-group">
+          <h2 id="users-title" class="pane-heading">Usuarios de la aplicación</h2>
+          <span class="pane-sub">Roles: bandleader (acceso completo) y user (lectura/ensayo)</span>
         </div>
-      </header>
+      </div>
 
       <form class="instrument-bar" (submit)="createUserAccount($event)">
         <div class="instrument-field">
@@ -482,11 +668,12 @@
           />
         </div>
         <div class="instrument-field">
-          <label for="newUserEmail">Correo (opcional)</label>
+          <label for="newUserEmail">Correo</label>
           <input
             id="newUserEmail"
             name="newUserEmail"
             type="email"
+            required
             maxlength="255"
             autocomplete="off"
             placeholder="correo@ejemplo.com"
@@ -522,8 +709,9 @@
             <option value="bandleader">Bandleader (Acceso completo)</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary" [disabled]="userSaving()">
-          {{ userSaving() ? 'Creando…' : '＋ Crear usuario' }}
+        <button type="submit" class="btn btn-primary small" [disabled]="userSaving()">
+          <app-icon name="plus" [size]="12" />
+          <span>{{ userSaving() ? 'Creando…' : 'Crear usuario' }}</span>
         </button>
       </form>
 
@@ -545,7 +733,11 @@
                   }}</span>
                   <span class="musician-copy">
                     <strong>{{ user.username }}</strong>
-                    <span>{{ user.email }}</span>
+                    @if (isMissingEmail(user)) {
+                      <span class="rsvp-badge is-declined">Falta correo</span>
+                    } @else {
+                      <span>{{ user.email }}</span>
+                    }
                   </span>
                 </th>
                 <td>
@@ -554,6 +746,13 @@
                   </span>
                 </td>
                 <td class="actions-col">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    (click)="openEditUser(user)"
+                  >
+                    Editar
+                  </button>
                   <button
                     type="button"
                     class="icon-btn"
@@ -714,6 +913,17 @@
               (ngModelChange)="eventName.set($event)"
             />
           </label>
+          <label class="field field-wide">
+            <span>Lugar (opcional)</span>
+            <input
+              name="eventLocation"
+              type="text"
+              maxlength="200"
+              placeholder="Auditorio, sala de ensayo…"
+              [ngModel]="eventLocation()"
+              (ngModelChange)="eventLocation.set($event)"
+            />
+          </label>
           <label class="field">
             <span>Fecha</span>
             <input
@@ -775,6 +985,40 @@
             }
           </div>
         </fieldset>
+
+        @if (availableSongs().length) {
+          <fieldset class="check-fieldset">
+            <legend>Canciones de la fecha (opcional)</legend>
+            <input
+              type="search"
+              class="slot-select"
+              style="min-height: 44px; margin-bottom: 0.65rem;"
+              placeholder="Buscar canción o clave…"
+              aria-label="Buscar canciones para la fecha"
+              [ngModel]="songSearch()"
+              (ngModelChange)="songSearch.set($event)"
+              [ngModelOptions]="{ standalone: true }"
+            />
+            @if (filteredAvailableSongs().length) {
+              <div class="check-grid">
+                @for (song of filteredAvailableSongs(); track song.id ?? song.title) {
+                  @if (song.id != null) {
+                    <label class="check-pill">
+                      <input
+                        type="checkbox"
+                        [checked]="isEventSongSelected(song.id)"
+                        (change)="toggleEventSong(song.id, $event)"
+                      />
+                      <span>{{ song.title }} ({{ song.key_root }}{{ song.key_mode === 'minor' ? 'm' : '' }})</span>
+                    </label>
+                  }
+                }
+              </div>
+            } @else {
+              <p class="form-note">Sin resultados</p>
+            }
+          </fieldset>
+        }
 
         @if (eventFormError()) {
           <p class="form-error" role="alert">{{ eventFormError() }}</p>
@@ -933,6 +1177,65 @@
           {{ deleteSaving() ? 'Eliminando…' : 'Eliminar' }}
         </button>
       </footer>
+    </section>
+  </div>
+}
+
+@if (editingUser(); as user) {
+  <div class="modal-overlay" (click)="closeEditUser()">
+    <section
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-user-title"
+      (click)="$event.stopPropagation()"
+    >
+      <form #editUserForm="ngForm" (ngSubmit)="saveUserEdit(editUserForm)">
+        <header class="modal-head">
+          <div>
+            <span class="card-index">EDITAR USUARIO</span>
+            <h2 id="edit-user-title">{{ user.username }}</h2>
+          </div>
+          <button type="button" class="modal-close" aria-label="Cerrar" (click)="closeEditUser()">
+            ×
+          </button>
+        </header>
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span>Nombre de usuario (login)</span>
+            <input
+              name="editUsername"
+              type="text"
+              required
+              minlength="3"
+              maxlength="150"
+              [ngModel]="editUsername()"
+              (ngModelChange)="editUsername.set($event)"
+            />
+          </label>
+          <label class="field field-wide">
+            <span>Correo (obligatorio para notificaciones)</span>
+            <input
+              name="editEmail"
+              type="email"
+              required
+              maxlength="255"
+              placeholder="correo@ejemplo.com"
+              [ngModel]="editEmail()"
+              (ngModelChange)="editEmail.set($event)"
+            />
+          </label>
+        </div>
+        @if (editUserError()) {
+          <p class="form-error" role="alert">{{ editUserError() }}</p>
+        }
+        <footer class="modal-actions">
+          <button type="button" class="btn btn-quiet" (click)="closeEditUser()">Cancelar</button>
+          <button type="submit" class="btn btn-primary" [disabled]="editUserSaving()">
+            {{ editUserSaving() ? 'Guardando…' : 'Guardar cambios' }}
+          </button>
+        </footer>
+      </form>
     </section>
   </div>
 }

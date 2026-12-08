@@ -170,7 +170,7 @@ def test_bandleader_can_manage_users_and_user_role_is_forbidden(monkeypatch):
         created = client.post(
             "/api/auth/users",
             headers=leader_headers,
-            json={"username": "Luisa", "password": "luchis", "role": "user"},
+            json={"username": "Luisa", "email": "luisa@example.com", "password": "luchis", "role": "user"},
         )
         assert created.status_code == 200
         luisa = created.json()
@@ -193,6 +193,42 @@ def test_bandleader_can_manage_users_and_user_role_is_forbidden(monkeypatch):
         )
         assert promoted.status_code == 200
         assert promoted.json()["role"] == "bandleader"
+
+        # Correo duplicado en band_musicians devuelve 409 en vez de 500.
+        db.add(models.BandMusician(name="Luisa", email="luisa@example.com"))
+        db.add(models.BandMusician(name="Otro", email="ocupado@example.com"))
+        db.commit()
+        conflict_musician = client.put(
+            f"/api/auth/users/{luisa['id']}",
+            headers=leader_headers,
+            json={"username": "Luisa_2", "email": "ocupado@example.com"},
+        )
+        assert conflict_musician.status_code == 409
+
+        # Actualización válida devuelve 200.
+        valid_update = client.put(
+            f"/api/auth/users/{luisa['id']}",
+            headers=leader_headers,
+            json={"username": "Luisa_2", "email": "luisa2@example.com"},
+        )
+        assert valid_update.status_code == 200
+        assert valid_update.json()["username"] == "Luisa_2"
+        assert valid_update.json()["email"] == "luisa2@example.com"
+
+        # Nombre con espacios normaliza espacios dobles y permite login ignorando mayúsculas.
+        spaced_user = client.post(
+            "/api/auth/users",
+            headers=leader_headers,
+            json={"username": "  Juan   Pérez  ", "email": "juanp@example.com", "password": "secret", "role": "user"},
+        )
+        assert spaced_user.status_code == 200
+        assert spaced_user.json()["username"] == "Juan Pérez"
+        spaced_login = client.post(
+            "/api/auth/token",
+            data={"username": "  juan   pérez ", "password": "secret"},
+        )
+        assert spaced_login.status_code == 200
+        assert "access_token" in spaced_login.json()
 
         assert client.delete(f"/api/auth/users/{leader.id}", headers=leader_headers).status_code == 400
         assert client.delete(f"/api/auth/users/{luisa['id']}", headers=leader_headers).status_code == 200

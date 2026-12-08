@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, Optional, computed, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import {
   AppUser,
@@ -9,8 +9,13 @@ import {
   BandMusician,
   BandNotificationPreview,
   BandNotificationResult,
+  BandRsvpStatus,
 } from '../../models/band.models';
 import { BandAssignmentPayload, BandService } from '../../services/band.service';
+import { AuthService } from '../../../../core/auth/auth.service';
+import { Song } from '../../../songs/models/song.model';
+import { SongService } from '../../../songs/services/song.service';
+import { AppIconComponent } from '../../../../shared/components/icon/icon.component';
 
 type BandTab = 'musicos' | 'fechas' | 'usuarios';
 type ToastKind = 'ok' | 'error';
@@ -37,7 +42,7 @@ interface FormationSlot {
 @Component({
   selector: 'app-bands',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, AppIconComponent],
   templateUrl: './bands.component.html',
   styleUrls: ['./bands.component.scss', './bands-events.scss', './bands-modal.scss'],
 })
@@ -65,16 +70,28 @@ export class BandsComponent implements OnInit, OnDestroy {
 
   readonly eventDialogOpen = signal(false);
   readonly eventName = signal('');
+  readonly eventLocation = signal('');
   readonly eventDate = signal(this.today());
   readonly eventTime = signal('19:00');
   readonly eventInstrumentIds = signal<Set<number>>(new Set());
   readonly eventInstrumentQuantities = signal<Record<number, number>>({});
+  readonly eventSongIds = signal<Set<number>>(new Set());
+  readonly availableSongs = signal<Song[]>([]);
+  readonly songSearch = signal('');
+  readonly eventSongsSaving = signal(false);
+  readonly rsvpSavingIds = signal<Set<number>>(new Set());
+  readonly substituteDraft = signal<Record<number, number | null>>({});
+  readonly substituteSavingIds = signal<Set<number>>(new Set());
   readonly eventFormError = signal('');
   readonly eventSaving = signal(false);
 
   readonly assignmentDraft = signal<Record<string, number | null>>({});
+  readonly userAssignmentDraft = signal<Record<string, number | null>>({});
+  readonly slotUserSearch = signal<Record<string, string>>({});
+  readonly substituteUserSearch = signal<Record<number, string>>({});
   readonly assignmentsDirty = signal(false);
   readonly assignmentsSaving = signal(false);
+  readonly showSecondaryActions = signal(false);
 
   readonly notificationOpen = signal(false);
   readonly notificationLoading = signal(false);
@@ -93,6 +110,11 @@ export class BandsComponent implements OnInit, OnDestroy {
   readonly newUserRole = signal<AppUserRole>('user');
   readonly userSaving = signal(false);
   readonly userUpdatingIds = signal<Set<number>>(new Set());
+  readonly editingUser = signal<AppUser | null>(null);
+  readonly editUsername = signal('');
+  readonly editEmail = signal('');
+  readonly editUserError = signal('');
+  readonly editUserSaving = signal(false);
 
   readonly selectedEvent = computed(() => {
     const selectedId = this.selectedEventId();
@@ -143,9 +165,31 @@ export class BandsComponent implements OnInit, OnDestroy {
     () => this.confirmedCount() > 0 && !this.assignmentsDirty() && !this.assignmentsSaving(),
   );
 
+  readonly filteredAvailableSongs = computed(() => {
+    const q = this.songSearch().trim().toLowerCase();
+    const list = this.availableSongs();
+    if (!q) return list;
+    return list.filter((song) => {
+      const key = `${song.key_root}${song.key_mode === 'minor' ? 'm' : ''}`.toLowerCase();
+      return song.title.toLowerCase().includes(q) || key.includes(q);
+    });
+  });
+
+  readonly pendingSubstitutions = computed(() =>
+    this.events().flatMap((event) =>
+      event.assignments
+        .filter((assignment) => assignment.rsvp_status === 'declined' && !assignment.is_cancelled)
+        .map((assignment) => ({ event, assignment })),
+    ),
+  );
+
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly bandService: BandService) {}
+  constructor(
+    private readonly bandService: BandService,
+    @Optional() private readonly songService?: SongService,
+    @Optional() protected readonly auth?: AuthService,
+  ) {}
 
   ngOnInit(): void {
     void this.loadAll();
@@ -172,6 +216,9 @@ export class BandsComponent implements OnInit, OnDestroy {
       this.selectNearestEvent();
       if (typeof this.bandService.listUsers === 'function') {
         void this.loadUsers();
+      }
+      if (typeof this.songService?.getSongs === 'function') {
+        void this.loadSongs();
       }
     } catch (error) {
       this.loadError.set(this.errorMessage(error));
@@ -203,11 +250,31 @@ export class BandsComponent implements OnInit, OnDestroy {
     event.preventDefault();
     if (this.userSaving()) return;
 
-    const username = this.newUserName().trim();
+    const username = this.newUserName().replace(/\s+/g, ' ').trim();
     const email = this.newUserEmail().trim();
     const password = this.newUserPassword();
-    if (!username || password.length < 4) {
-      this.showToast('Indica un nombre de usuario y una contraseña de al menos 4 caracteres.', 'error');
+    if (username.length < 3) {
+      this.showToast('El usuario debe tener al menos 3 caracteres.', 'error');
+      return;
+    }
+    if (
+      this.users().some(
+        (u) => u.username.replace(/\s+/g, ' ').trim().toLowerCase() === username.toLowerCase(),
+      )
+    ) {
+      this.showToast('Ya existe un usuario con ese nombre.', 'error');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.showToast('El correo es obligatorio y debe tener formato válido.', 'error');
+      return;
+    }
+    if (this.users().some((u) => (u.email || '').toLowerCase() === email.toLowerCase())) {
+      this.showToast('Ya existe un usuario con ese correo.', 'error');
+      return;
+    }
+    if (password.length < 4) {
+      this.showToast('La contraseña debe tener al menos 4 caracteres.', 'error');
       return;
     }
 
@@ -215,7 +282,7 @@ export class BandsComponent implements OnInit, OnDestroy {
     try {
       const created = await this.bandService.createUser({
         username,
-        ...(email ? { email } : {}),
+        email,
         password,
         role: this.newUserRole(),
       });
@@ -231,6 +298,71 @@ export class BandsComponent implements OnInit, OnDestroy {
       this.showToast(this.errorMessage(error), 'error');
     } finally {
       this.userSaving.set(false);
+    }
+  }
+
+  isMissingEmail(user: AppUser): boolean {
+    const email = (user.email || '').trim().toLowerCase();
+    return !email || email.endsWith('@local.band');
+  }
+
+  openEditUser(user: AppUser): void {
+    this.editingUser.set(user);
+    this.editUsername.set(user.username);
+    this.editEmail.set(this.isMissingEmail(user) ? '' : user.email);
+    this.editUserError.set('');
+  }
+
+  closeEditUser(): void {
+    if (this.editUserSaving()) return;
+    this.editingUser.set(null);
+  }
+
+  async saveUserEdit(form: NgForm): Promise<void> {
+    const user = this.editingUser();
+    if (!user || this.editUserSaving() || form.invalid) return;
+
+    const username = this.editUsername().replace(/\s+/g, ' ').trim();
+    const email = this.editEmail().trim();
+    if (username.length < 3) {
+      this.editUserError.set('El usuario debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (
+      this.users().some(
+        (u) =>
+          u.id !== user.id &&
+          u.username.replace(/\s+/g, ' ').trim().toLowerCase() === username.toLowerCase(),
+      )
+    ) {
+      this.editUserError.set('Ya existe un usuario con ese nombre.');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.editUserError.set('El correo es obligatorio y debe tener formato válido.');
+      return;
+    }
+    if (this.users().some((u) => u.id !== user.id && (u.email || '').toLowerCase() === email.toLowerCase())) {
+      this.editUserError.set('Ya existe un usuario con ese correo.');
+      return;
+    }
+
+    this.editUserSaving.set(true);
+    this.editUserError.set('');
+    try {
+      const updated = await this.bandService.updateUser(user.id, { username, email });
+      this.users.update((list) =>
+        list
+          .map((item) => (item.id === updated.id ? updated : item))
+          .sort((a, b) => a.username.localeCompare(b.username, 'es')),
+      );
+      this.editingUser.set(null);
+      this.showToast(`Usuario actualizado: ${updated.username}`);
+      void this.refreshEvents();
+    } catch (error) {
+      this.editUserError.set(this.errorMessage(error));
+    } finally {
+      this.editUserSaving.set(false);
     }
   }
 
@@ -382,6 +514,7 @@ export class BandsComponent implements OnInit, OnDestroy {
     }
 
     this.eventName.set('');
+    this.eventLocation.set('');
     this.eventDate.set(this.today());
     this.eventTime.set('19:00');
     const defaultQuantities: Record<number, number> = {};
@@ -390,8 +523,60 @@ export class BandsComponent implements OnInit, OnDestroy {
     }
     this.eventInstrumentIds.set(new Set(this.instruments().map((instrument) => instrument.id)));
     this.eventInstrumentQuantities.set(defaultQuantities);
+    this.eventSongIds.set(new Set());
     this.eventFormError.set('');
     this.eventDialogOpen.set(true);
+  }
+
+  private async loadSongs(): Promise<void> {
+    if (!this.songService) return;
+    try {
+      const songs = await this.songService.getSongs();
+      this.availableSongs.set(songs);
+    } catch {
+      this.availableSongs.set([]);
+    }
+  }
+
+  isEventSongSelected(songId: number | undefined): boolean {
+    return songId != null && this.eventSongIds().has(songId);
+  }
+
+  toggleEventSong(songId: number | undefined, event: Event): void {
+    if (songId == null) return;
+    const checked = (event.target as HTMLInputElement).checked;
+    this.eventSongIds.update((current) => {
+      const next = new Set(current);
+      checked ? next.add(songId) : next.delete(songId);
+      return next;
+    });
+  }
+
+  isSelectedEventSong(songId: number | undefined): boolean {
+    if (songId == null) return false;
+    return (this.selectedEvent()?.songs ?? []).some((song) => song.id === songId);
+  }
+
+  async toggleSelectedEventSong(songId: number | undefined, domEvent: Event): Promise<void> {
+    const event = this.selectedEvent();
+    if (!event || songId == null || this.eventSongsSaving()) return;
+    const checked = (domEvent.target as HTMLInputElement).checked;
+    const currentIds = (event.songs ?? []).map((song) => song.id);
+    const nextIds = checked
+      ? Array.from(new Set([...currentIds, songId]))
+      : currentIds.filter((id) => id !== songId);
+
+    this.eventSongsSaving.set(true);
+    try {
+      const updated = await this.bandService.updateEvent(event.id, { song_ids: nextIds });
+      this.replaceEvent(updated);
+      this.selectEvent(updated);
+      this.showToast('Canciones de la fecha actualizadas.');
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.eventSongsSaving.set(false);
+    }
   }
 
   closeEventDialog(): void {
@@ -448,8 +633,10 @@ export class BandsComponent implements OnInit, OnDestroy {
         name,
         event_date: this.eventDate(),
         event_time: this.eventTime(),
+        location: this.eventLocation().trim() || null,
         instrument_ids: instrumentIds,
         instrument_quantities: quantities,
+        song_ids: Array.from(this.eventSongIds()),
       });
       this.events.update((events) => this.sortEvents([...events, created]));
       this.selectEvent(created);
@@ -505,6 +692,203 @@ export class BandsComponent implements OnInit, OnDestroy {
         (item.slot_index ?? 1) === slotIndex,
     );
     return match?.rsvp_status ?? 'pending';
+  }
+
+  savedAssignmentIdFor(
+    instrumentId: number,
+    musicianId: number | null | undefined,
+    slotIndex = 1,
+  ): number | null {
+    const event = this.selectedEvent();
+    if (!event || musicianId == null) return null;
+    const match = event.assignments.find(
+      (item) =>
+        item.instrument.id === instrumentId &&
+        item.musician.id === musicianId &&
+        (item.slot_index ?? 1) === slotIndex,
+    );
+    return match?.id ?? null;
+  }
+
+  async changeAssignmentRsvp(assignmentId: number, status: BandRsvpStatus): Promise<void> {
+    const event = this.selectedEvent();
+    if (!event || this.rsvpSavingIds().has(assignmentId)) return;
+
+    this.rsvpSavingIds.update((set) => new Set(set).add(assignmentId));
+    try {
+      const updated = await this.bandService.updateAssignmentRsvp(event.id, assignmentId, status);
+      this.replaceEvent(updated);
+      this.selectEvent(updated);
+      this.showToast('Estado de confirmación actualizado.');
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.rsvpSavingIds.update((set) => {
+        const next = new Set(set);
+        next.delete(assignmentId);
+        return next;
+      });
+    }
+  }
+
+  availableSubstituteUsersFor(event: BandEvent, assignmentId: number): AppUser[] {
+    const busyEmails = new Set<string>();
+    for (const item of event.assignments) {
+      if (item.is_cancelled) continue;
+      if (item.musician?.email) busyEmails.add(item.musician.email.trim().toLowerCase());
+      if (item.substitute_status === 'pending' && item.substitute_musician?.email) {
+        busyEmails.add(item.substitute_musician.email.trim().toLowerCase());
+      }
+    }
+    const q = (this.substituteUserSearch()[assignmentId] ?? '').trim().toLowerCase();
+    return this.users().filter((user) => {
+      const email = (user.email || '').trim().toLowerCase();
+      if (busyEmails.has(email)) return false;
+      if (!q) return true;
+      return user.username.toLowerCase().includes(q) || email.includes(q);
+    });
+  }
+
+  setSubstituteUserSearch(assignmentId: number, value: string): void {
+    this.substituteUserSearch.update((map) => ({ ...map, [assignmentId]: value }));
+  }
+
+  userForAssignedMusician(musician: BandMusician | null): AppUser | null {
+    if (!musician?.email) return null;
+    const email = musician.email.trim().toLowerCase();
+    return this.users().find((u) => (u.email || '').trim().toLowerCase() === email) ?? null;
+  }
+
+  isOrphanAssignment(slot: FormationSlot): boolean {
+    if (!slot.musician) return false;
+    const key = slot.key;
+    if (key in this.userAssignmentDraft()) {
+      return this.userAssignmentDraft()[key] === null && this.assignmentDraft()[key] !== null;
+    }
+    return this.users().length > 0 && this.userForAssignedMusician(slot.musician) === null;
+  }
+
+  selectedUserIdForSlot(slot: FormationSlot): number | null {
+    if (slot.key in this.userAssignmentDraft()) {
+      return this.userAssignmentDraft()[slot.key] ?? null;
+    }
+    return this.userForAssignedMusician(slot.musician)?.id ?? null;
+  }
+
+  setSlotUserSearch(key: string, value: string): void {
+    this.slotUserSearch.update((map) => ({ ...map, [key]: value }));
+  }
+
+  filteredUsersForSlot(key: string): AppUser[] {
+    const q = (this.slotUserSearch()[key] ?? '').trim().toLowerCase();
+    if (!q) return this.users();
+    return this.users().filter(
+      (user) =>
+        user.username.toLowerCase().includes(q) ||
+        (user.email || '').toLowerCase().includes(q),
+    );
+  }
+
+  selectUserForSlot(instrumentId: number, slotIndex: number, value: string | number | null): void {
+    const userId = value === null || value === '' ? null : Number(value);
+    const key = this.slotKey(instrumentId, slotIndex);
+    this.userAssignmentDraft.update((draft) => ({ ...draft, [key]: userId }));
+    if (userId === null) {
+      this.assignmentDraft.update((draft) => ({ ...draft, [key]: null }));
+    }
+    this.assignmentsDirty.set(true);
+  }
+
+  availableSubstitutesFor(event: BandEvent): BandMusician[] {
+    const busyIds = new Set<number>();
+    for (const item of event.assignments) {
+      if (item.is_cancelled) continue;
+      if (item.musician?.id != null) busyIds.add(item.musician.id);
+      if (item.substitute_status === 'pending' && item.substitute_musician?.id != null) {
+        busyIds.add(item.substitute_musician.id);
+      }
+    }
+    return this.musicians().filter((musician) => !busyIds.has(musician.id));
+  }
+
+  setSubstituteDraft(assignmentId: number, value: string | number | null): void {
+    const userId = value === null || value === '' ? null : Number(value);
+    this.substituteDraft.update((draft) => ({ ...draft, [assignmentId]: userId }));
+  }
+
+  async sendSubstituteRequest(eventId: number, assignmentId: number): Promise<void> {
+    const userId = this.substituteDraft()[assignmentId] ?? null;
+    if (!userId || this.substituteSavingIds().has(assignmentId)) return;
+
+    this.substituteSavingIds.update((set) => new Set(set).add(assignmentId));
+    try {
+      const updated = await this.bandService.requestSubstitute(eventId, assignmentId, {
+        user_id: userId,
+      });
+      this.replaceEvent(updated);
+      if (this.selectedEventId() === updated.id) this.selectEvent(updated);
+      this.setSubstituteDraft(assignmentId, null);
+      const updatedAssignment = updated.assignments.find((a) => a.id === assignmentId);
+      if (updatedAssignment?.substitute_email_status === 'no_email') {
+        this.showToast('Este usuario no tiene correo; solo recibirá la notificación dentro de la app.');
+      } else if (updatedAssignment?.substitute_email_status === 'failed') {
+        this.showToast('Correo no enviado. Puedes reintentar desde Pendientes de suplencia.', 'error');
+      } else {
+        this.showToast('Solicitud de suplencia enviada.');
+      }
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.substituteSavingIds.update((set) => {
+        const next = new Set(set);
+        next.delete(assignmentId);
+        return next;
+      });
+    }
+  }
+
+  async retrySubstituteEmail(eventId: number, assignmentId: number): Promise<void> {
+    if (this.substituteSavingIds().has(assignmentId)) return;
+    this.substituteSavingIds.update((set) => new Set(set).add(assignmentId));
+    try {
+      const updated = await this.bandService.retrySubstituteEmail(eventId, assignmentId);
+      this.replaceEvent(updated);
+      if (this.selectedEventId() === updated.id) this.selectEvent(updated);
+      const updatedAssignment = updated.assignments.find((a) => a.id === assignmentId);
+      if (updatedAssignment?.substitute_email_status === 'failed') {
+        this.showToast('Sigue fallando el envío del correo.', 'error');
+      } else {
+        this.showToast('Correo de suplencia reenviado.');
+      }
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.substituteSavingIds.update((set) => {
+        const next = new Set(set);
+        next.delete(assignmentId);
+        return next;
+      });
+    }
+  }
+
+  async cancelRoleInEvent(eventId: number, assignmentId: number): Promise<void> {
+    if (this.substituteSavingIds().has(assignmentId)) return;
+
+    this.substituteSavingIds.update((set) => new Set(set).add(assignmentId));
+    try {
+      const updated = await this.bandService.cancelAssignmentRole(eventId, assignmentId);
+      this.replaceEvent(updated);
+      if (this.selectedEventId() === updated.id) this.selectEvent(updated);
+      this.showToast('Instrumento cancelado en esta fecha.');
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'error');
+    } finally {
+      this.substituteSavingIds.update((set) => {
+        const next = new Set(set);
+        next.delete(assignmentId);
+        return next;
+      });
+    }
   }
 
   declinedMusicians(): string[] {
@@ -574,15 +958,26 @@ export class BandsComponent implements OnInit, OnDestroy {
     const event = this.selectedEvent();
     if (!event || !this.assignmentsDirty() || this.assignmentsSaving()) return;
 
-    const assignments: BandAssignmentPayload[] = this.draftFormation()
-      .filter((slot) => slot.musician !== null)
-      .map((slot) => ({
-        instrument_id: slot.instrument.id,
-        musician_id: slot.musician!.id,
-        ...(slot.totalForInstrument > 1 || slot.slotIndex > 1
-          ? { slot_index: slot.slotIndex }
-          : {}),
-      }));
+    const userDraft = this.userAssignmentDraft();
+    const assignments: BandAssignmentPayload[] = [];
+    for (const slot of this.draftFormation()) {
+      const selectedUserId = userDraft[slot.key];
+      const slotMeta =
+        slot.totalForInstrument > 1 || slot.slotIndex > 1 ? { slot_index: slot.slotIndex } : {};
+      if (selectedUserId != null) {
+        assignments.push({
+          instrument_id: slot.instrument.id,
+          user_id: selectedUserId,
+          ...slotMeta,
+        });
+      } else if (slot.musician !== null && !(slot.key in userDraft)) {
+        assignments.push({
+          instrument_id: slot.instrument.id,
+          musician_id: slot.musician.id,
+          ...slotMeta,
+        });
+      }
+    }
 
     this.assignmentsSaving.set(true);
     try {
@@ -760,6 +1155,7 @@ export class BandsComponent implements OnInit, OnDestroy {
       draft[key] = assignment.musician.id;
     }
     this.assignmentDraft.set(draft);
+    this.userAssignmentDraft.set({});
     this.assignmentsDirty.set(false);
   }
 

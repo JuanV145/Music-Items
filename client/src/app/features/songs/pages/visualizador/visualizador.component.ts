@@ -1,11 +1,14 @@
 import { Component, AfterViewInit, ChangeDetectorRef, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormControl, FormGroup } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ExportService } from '../../services/export.service';
 import { TransposeService } from '../../services/transpose.service';
 import { FileImportService } from '../../services/file-import.service';
+import { SongService } from '../../services/song.service';
 import { StatusService } from '../../services/status.service';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { MetronomeService } from '../../../../core/metronome/metronome.service';
 import { Song } from '../../models/song.model';
 import { SongHeaderComponent } from '../../components/song-header/song-header';
@@ -44,7 +47,11 @@ export class VisualizadorComponent implements AfterViewInit, OnDestroy {
   showSongDialog = false;
   isTransposeOpen = false;
   isYoutubePanelOpen = false;
+  currentSongId: number | null = null;
+  currentYoutubeUrl = '';
   private formSubscription?: Subscription;
+  private routeSubscription?: Subscription;
+  private activeLoadRequestId = 0;
 
   songForm = new FormGroup({
     title: new FormControl(''),
@@ -57,11 +64,14 @@ export class VisualizadorComponent implements AfterViewInit, OnDestroy {
   });
 
   constructor(
+    private route: ActivatedRoute,
     private metronome: MetronomeService,
     private exportService: ExportService,
     private transposeService: TransposeService,
     private fileImportService: FileImportService,
+    private songService: SongService,
     public statusService: StatusService,
+    public auth: AuthService,
     private cdr: ChangeDetectorRef
   ) { }
 
@@ -79,10 +89,26 @@ export class VisualizadorComponent implements AfterViewInit, OnDestroy {
 
       this.updatePreviewData();
     });
+
+    this.routeSubscription = this.route.paramMap.subscribe(params => {
+      const rawId = params.get('id');
+      if (rawId === null) {
+        return;
+      }
+
+      const songId = Number(rawId);
+      if (!Number.isInteger(songId) || songId <= 0) {
+        this.statusService.show('No se encontró la canción solicitada.', 4000);
+        return;
+      }
+
+      void this.loadSongById(songId);
+    });
   }
 
   ngOnDestroy(): void {
     this.formSubscription?.unsubscribe();
+    this.routeSubscription?.unsubscribe();
     // El metrónomo es un servicio raíz: hay que detenerlo al salir de la página.
     this.metronome.stop();
   }
@@ -189,6 +215,12 @@ export class VisualizadorComponent implements AfterViewInit, OnDestroy {
 
   onSongSelected(song: Song): void {
 
+    this.currentSongId = song.id ?? null;
+    this.currentYoutubeUrl = song.youtube_url || '';
+    if (!this.currentYoutubeUrl) {
+      this.isYoutubePanelOpen = false;
+    }
+
     this.songForm.patchValue({
       title: song.title || '',
       artist: song.artist || '',
@@ -204,6 +236,31 @@ export class VisualizadorComponent implements AfterViewInit, OnDestroy {
 
     this.cdr.detectChanges();
 
+  }
+
+  private async loadSongById(songId: number): Promise<void> {
+    const requestId = ++this.activeLoadRequestId;
+
+    try {
+      const song = await this.songService.loadSong(songId);
+      if (requestId !== this.activeLoadRequestId) {
+        return;
+      }
+
+      this.onSongSelected(song);
+      this.statusService.clear();
+    } catch (error: unknown) {
+      if (requestId !== this.activeLoadRequestId) {
+        return;
+      }
+
+      const status = (error as { status?: number } | null)?.status;
+      const message =
+        status === 404
+          ? 'No se encontró la canción solicitada.'
+          : 'No se pudo cargar el cifrado de la canción.';
+      this.statusService.show(message, 4000);
+    }
   }
 
   private updatePreviewData(): void {

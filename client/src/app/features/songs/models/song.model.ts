@@ -8,5 +8,6 @@ export interface Song {
   time_signature: string;
   structure?: string | null;
   chords_lyrics: string;
+  youtube_url?: string | null;
   created_at?: string;
 }

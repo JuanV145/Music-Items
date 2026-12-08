@@ -1,4 +1,5 @@
 <app-song-header [form]="songForm" [viewOnly]="true" [hideMetronome]="true" [hideSave]="true"
+  [hasYoutubeUrl]="!!currentYoutubeUrl" [canEditYoutube]="auth.isBandleader()" [currentSongId]="currentSongId"
   [isMetronomePlaying]="isMetronomePlaying" (toggleMetronome)="toggleMetronome()"
   (fileSelected)="onFileSelected($event)" (openTranspose)="openTranspose()" (exportTXT)="exportTXT()"
   (exportPDF)="exportPDF()" (showLoadSongDialog)="showLoadSongDialog()" (toggleYoutubePanel)="toggleYoutubePanel()">
@@ -15,7 +16,7 @@
     (statsChanged)="onPreviewStatsChanged($event)">
   </app-song-preview>
 
-  <app-youtube-panel [open]="isYoutubePanelOpen">
+  <app-youtube-panel [open]="isYoutubePanelOpen" [youtubeUrl]="currentYoutubeUrl" [readOnly]="true">
   </app-youtube-panel>
 </div>
 
@@ -31,6 +32,12 @@
   <span>
     Acordes únicos: <b>{{ previewStats.chords }}</b>
   </span>
+
+  @if (statusService.message()) {
+    <span class="status-message" role="status">
+      {{ statusService.message() }}
+    </span>
+  }
 </div>
 
 <app-transpose-modal [open]="isTransposeOpen" [currentKey]="songForm.get('key')?.value || 'C'"

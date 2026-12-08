@@ -1,0 +1,278 @@
+<div class="agenda-shell">
+  <header class="agenda-head">
+    <div>
+      <span class="agenda-kicker">SOLO LECTURA</span>
+      <h1>Agenda</h1>
+      <p>Fechas programadas, formación confirmada y repertorio de cada toque.</p>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <div class="agenda-state" role="status">
+      <app-icon name="calendar" [size]="20" />
+      <span>Cargando fechas programadas…</span>
+    </div>
+  } @else if (loadError()) {
+    <div class="agenda-state is-error" role="alert">
+      <span>{{ loadError() }}</span>
+    </div>
+  } @else if (!events().length) {
+    <div class="agenda-state">
+      <app-icon name="calendar" [size]="20" />
+      <span>No hay fechas programadas</span>
+    </div>
+  } @else {
+    <!-- Escritorio: lista de fechas + panel de detalle -->
+    <div class="agenda-desktop">
+      <aside class="agenda-list-pane" aria-label="Fechas programadas">
+        <div class="pane-head">
+          <h2>Próximas fechas</h2>
+          <span class="count-pill">{{ upcomingEvents().length }}</span>
+        </div>
+
+        @if (!upcomingEvents().length) {
+          <p class="pane-empty">No hay fechas próximas.</p>
+        } @else {
+          <ul class="event-list">
+            @for (event of upcomingEvents(); track event.id) {
+              <li>
+                <button
+                  type="button"
+                  class="event-row"
+                  [class.is-active]="selectedEvent()?.id === event.id"
+                  (click)="selectEvent(event.id)"
+                >
+                  <div class="row-main">
+                    <strong>{{ event.name }}</strong>
+                    <span class="row-meta">
+                      {{ formatDate(event.event_date) }} · {{ formatTime(event.event_time) }}
+                    </span>
+                    @if (event.location) {
+                      <span class="row-location">{{ event.location }}</span>
+                    }
+                  </div>
+                  <span class="confirm-counter">
+                    {{ confirmedCount(event) }}/{{ activeAssignmentsCount(event) }} confirmados
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (pastEvents().length) {
+          <div class="past-group">
+            <button
+              type="button"
+              class="past-toggle"
+              [attr.aria-expanded]="showPast()"
+              (click)="togglePast()"
+            >
+              <span>Fechas pasadas ({{ pastEvents().length }})</span>
+              <span>{{ showPast() ? 'Ocultar' : 'Ver' }}</span>
+            </button>
+
+            @if (showPast()) {
+              <ul class="event-list is-past">
+                @for (event of pastEvents(); track event.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="event-row"
+                      [class.is-active]="selectedEvent()?.id === event.id"
+                      (click)="selectEvent(event.id)"
+                    >
+                      <div class="row-main">
+                        <strong>{{ event.name }}</strong>
+                        <span class="row-meta">
+                          {{ formatDate(event.event_date) }} · {{ formatTime(event.event_time) }}
+                        </span>
+                      </div>
+                      <span class="confirm-counter">
+                        {{ confirmedCount(event) }}/{{ activeAssignmentsCount(event) }} confirmados
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </aside>
+
+      <section class="agenda-detail-pane" aria-label="Detalle de la fecha">
+        @if (selectedEvent(); as event) {
+          <header class="detail-head">
+            <div>
+              <span class="detail-date">
+                {{ formatDate(event.event_date) }} · {{ formatTime(event.event_time) }}
+              </span>
+              <h2>{{ event.name }}</h2>
+              @if (event.location) {
+                <p class="detail-location">{{ event.location }}</p>
+              }
+            </div>
+            <span class="confirm-summary">
+              {{ confirmedCount(event) }}/{{ activeAssignmentsCount(event) }} confirmados
+            </span>
+          </header>
+
+          <div class="detail-section">
+            <h3>Músicos asignados</h3>
+            @if (!event.assignments.length) {
+              <p class="section-empty">Sin músicos asignados todavía.</p>
+            } @else {
+              <ul class="assignment-list">
+                @for (item of event.assignments; track item.id) {
+                  <li class="assignment-row" [class.is-cancelled]="item.is_cancelled">
+                    <div class="assignment-info">
+                      <strong>
+                        {{ item.musician.name }}
+                        @if (item.replaced_musician_name && !item.is_cancelled) {
+                          <span class="change-tag">Cambio</span>
+                        }
+                      </strong>
+                      <span>
+                        {{ item.instrument.name }}
+                        @if (item.replaced_musician_name && !item.is_cancelled) {
+                          · antes: {{ item.replaced_musician_name }}
+                        }
+                      </span>
+                    </div>
+                    <span class="rsvp-chip" [class]="rsvpClass(item)">
+                      {{ rsvpLabel(item) }}
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
+          <div class="detail-section">
+            <h3>Canciones</h3>
+            @if (!(event.songs ?? []).length) {
+              <p class="section-empty">Sin canciones asignadas para esta fecha.</p>
+            } @else {
+              <input
+                type="search"
+                class="song-search"
+                placeholder="Buscar canción o clave…"
+                aria-label="Buscar canciones de la fecha"
+                [ngModel]="songSearch()"
+                (ngModelChange)="songSearch.set($event)"
+              />
+              @if (filterSongs(event.songs).length) {
+                <ul class="song-list">
+                  @for (song of filterSongs(event.songs); track song.id) {
+                    <li>
+                      <a class="song-link" [routerLink]="getVisualizadorLink(song)">
+                        <span class="song-title">{{ song.title }}</span>
+                        <span class="song-key">{{ songKeyLabel(song) }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="section-empty">Sin resultados</p>
+              }
+            }
+          </div>
+        } @else {
+          <p class="section-empty">Selecciona una fecha para ver su detalle.</p>
+        }
+      </section>
+    </div>
+
+    <!-- Móvil: tarjetas expandibles en una columna -->
+    <div class="agenda-mobile">
+      @for (event of events(); track event.id) {
+        <article class="mobile-card" [class.is-past]="event.event_date < todayIso">
+          <button
+            type="button"
+            class="mobile-card-toggle"
+            [attr.aria-expanded]="isExpanded(event.id)"
+            (click)="toggleExpand(event.id)"
+          >
+            <div class="mobile-card-top">
+              <span class="detail-date">
+                {{ formatDate(event.event_date) }} · {{ formatTime(event.event_time) }}
+              </span>
+              <span class="confirm-counter">
+                {{ confirmedCount(event) }}/{{ activeAssignmentsCount(event) }} confirmados
+              </span>
+            </div>
+            <strong class="mobile-card-title">{{ event.name }}</strong>
+            @if (event.location) {
+              <span class="row-location">{{ event.location }}</span>
+            }
+          </button>
+
+          @if (isExpanded(event.id)) {
+            <div class="mobile-card-body">
+              <div class="detail-section">
+                <h3>Músicos asignados</h3>
+                @if (!event.assignments.length) {
+                  <p class="section-empty">Sin músicos asignados todavía.</p>
+                } @else {
+                  <ul class="assignment-list">
+                    @for (item of event.assignments; track item.id) {
+                      <li class="assignment-row" [class.is-cancelled]="item.is_cancelled">
+                        <div class="assignment-info">
+                          <strong>
+                            {{ item.musician.name }}
+                            @if (item.replaced_musician_name && !item.is_cancelled) {
+                              <span class="change-tag">Cambio</span>
+                            }
+                          </strong>
+                          <span>
+                            {{ item.instrument.name }}
+                            @if (item.replaced_musician_name && !item.is_cancelled) {
+                              · antes: {{ item.replaced_musician_name }}
+                            }
+                          </span>
+                        </div>
+                        <span class="rsvp-chip" [class]="rsvpClass(item)">
+                          {{ rsvpLabel(item) }}
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div class="detail-section">
+                <h3>Canciones</h3>
+                @if (!(event.songs ?? []).length) {
+                  <p class="section-empty">Sin canciones asignadas para esta fecha.</p>
+                } @else {
+                  <input
+                    type="search"
+                    class="song-search"
+                    placeholder="Buscar canción o clave…"
+                    aria-label="Buscar canciones de la fecha"
+                    [ngModel]="songSearch()"
+                    (ngModelChange)="songSearch.set($event)"
+                  />
+                  @if (filterSongs(event.songs).length) {
+                    <ul class="song-list">
+                      @for (song of filterSongs(event.songs); track song.id) {
+                        <li>
+                          <a class="song-link" [routerLink]="getVisualizadorLink(song)">
+                            <span class="song-title">{{ song.title }}</span>
+                            <span class="song-key">{{ songKeyLabel(song) }}</span>
+                          </a>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="section-empty">Sin resultados</p>
+                  }
+                }
+              </div>
+            </div>
+          }
+        </article>
+      }
+    </div>
+  }
+</div>

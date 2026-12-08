@@ -1,6 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import { Song } from '../models/song.model';
 
 @Injectable({
@@ -9,9 +10,15 @@ import { Song } from '../models/song.model';
 export class SongService {
   private readonly apiUrl = '/api/songs/';
 
-  constructor(private http: HttpClient) { }
+  constructor(
+    private http: HttpClient,
+    @Optional() private readonly auth?: AuthService
+  ) { }
 
   async saveSong(songData: Song): Promise<Song> {
+    if (this.auth && !this.auth.isBandleader()) {
+      throw new Error('Solo el bandleader puede guardar canciones.');
+    }
     try {
       const response = await firstValueFrom(
         this.http.post<Song>(this.apiUrl, songData)
@@ -38,6 +45,9 @@ export class SongService {
   }
 
   async updateSong(songId: number, songData: Song): Promise<Song> {
+    if (this.auth && !this.auth.isBandleader()) {
+      throw new Error('Solo el bandleader puede modificar canciones.');
+    }
     try {
       const payload = {
         title: songData.title,
@@ -47,7 +57,8 @@ export class SongService {
         tempo: songData.tempo,
         time_signature: songData.time_signature,
         structure: songData.structure ?? null,
-        chords_lyrics: songData.chords_lyrics
+        chords_lyrics: songData.chords_lyrics,
+        youtube_url: songData.youtube_url ?? null
       };
       const response = await firstValueFrom(
         this.http.put<Song>(`${this.apiUrl}${songId}`, payload)

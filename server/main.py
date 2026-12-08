@@ -17,7 +17,7 @@ from routers.daw import UPLOAD_DIR, router as daw_router
 from routers.songs import router as songs_router
 from routers.auth import router as auth_router
 from routers.bands import router as bands_router, seed_default_band
-from migrations import migrate_band_schema, migrate_daw_schema, migrate_user_schema
+from migrations import migrate_band_schema, migrate_daw_schema, migrate_songs_schema, migrate_user_schema
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -52,6 +52,7 @@ with SessionLocal() as db:
         )
     migrate_daw_schema(engine, legacy_owner_id=auth.get_user(db, os.getenv("ADMIN_USERNAME", "ADMIN")).id)
     migrate_band_schema(engine)
+    migrate_songs_schema(engine)
     seed_default_band(db)
 
 app = FastAPI()

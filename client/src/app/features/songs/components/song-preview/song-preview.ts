@@ -14,11 +14,12 @@ import { CommonModule } from '@angular/common';
 
 import { PreviewRendererService } from '../../services/preview-renderer.service';
 import { SongPreviewData, SongTextViewMode } from '../../models/song-preview.model';
+import { AppIconComponent } from '../../../../shared/components/icon/icon.component';
 
 @Component({
   selector: 'app-song-preview',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, AppIconComponent],
   templateUrl: './song-preview.html',
   styleUrls: ['./song-preview.scss']
 })
@@ -73,6 +74,55 @@ export class SongPreviewComponent implements AfterViewInit, OnChanges {
 
   resetZoom(): void {
     this.zoomLevel = 1;
+  }
+
+  get baseViewMode(): 'all' | 'lyrics' | 'chords' {
+    if (this.viewMode === 'lyrics' || this.viewMode === 'lyrics-complete') return 'lyrics';
+    if (this.viewMode === 'chords' || this.viewMode === 'chords-complete') return 'chords';
+    return 'all';
+  }
+
+  get isCompleteView(): boolean {
+    return (
+      this.viewMode === 'complete' ||
+      this.viewMode === 'lyrics-complete' ||
+      this.viewMode === 'chords-complete'
+    );
+  }
+
+  selectBaseView(base: 'all' | 'lyrics' | 'chords'): void {
+    const complete = this.isCompleteView;
+    const next: SongTextViewMode =
+      base === 'all'
+        ? complete
+          ? 'complete'
+          : 'all'
+        : base === 'lyrics'
+          ? complete
+            ? 'lyrics-complete'
+            : 'lyrics'
+          : complete
+            ? 'chords-complete'
+            : 'chords';
+    this.setViewMode(next);
+  }
+
+  toggleCompleteView(): void {
+    const base = this.baseViewMode;
+    const complete = !this.isCompleteView;
+    const next: SongTextViewMode =
+      base === 'all'
+        ? complete
+          ? 'complete'
+          : 'all'
+        : base === 'lyrics'
+          ? complete
+            ? 'lyrics-complete'
+            : 'lyrics'
+          : complete
+            ? 'chords-complete'
+            : 'chords';
+    this.setViewMode(next);
   }
 
   setViewMode(mode: SongTextViewMode): void {

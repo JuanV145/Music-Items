@@ -9,16 +9,25 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from dependencies import get_db, require_bandleader
-from email_service import EmailConfig, build_notification_emails, send_notifications, verify_rsvp_token
+from dependencies import get_current_user, get_db, require_bandleader
+from email_service import (
+    EmailConfig,
+    build_notification_emails,
+    send_notifications,
+    send_substitute_notification,
+    verify_rsvp_token,
+    verify_substitute_token,
+)
 from models import (
     BandEvent,
     BandEventAssignment,
     BandInstrument,
     BandMusician,
+    Song,
     User,
 )
 from schemas.bands import (
+    BandAssignmentRsvpUpdate,
     BandEventAssignmentsUpdate,
     BandEventCreate,
     BandEventResponse,
@@ -30,6 +39,9 @@ from schemas.bands import (
     BandMusicianUpdate,
     BandNotificationPreviewResponse,
     BandNotificationSendResponse,
+    BandSubstituteRequest,
+    BandSubstituteRespondRequest,
+    PendingSubstitutionResponse,
 )
 
 router = APIRouter(prefix="/api/bands", tags=["bands"])
@@ -61,6 +73,37 @@ def _instruments_for_ids(db: Session, instrument_ids: List[int]) -> List[BandIns
     return [by_id[instrument_id] for instrument_id in unique_ids]
 
 
+def _songs_for_ids(db: Session, song_ids: List[int]) -> List[Song]:
+    unique_ids = list(dict.fromkeys(song_ids))
+    if not unique_ids:
+        return []
+
+    songs = db.query(Song).filter(Song.id.in_(unique_ids)).all()
+    if len(songs) != len(unique_ids):
+        raise HTTPException(status_code=400, detail="Una o varias canciones no existen")
+
+    by_id = {song.id: song for song in songs}
+    return [by_id[song_id] for song_id in unique_ids]
+
+
+def _clean_location(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _user_assigned_to_event(user: User, event: BandEvent) -> bool:
+    user_email = (getattr(user, "email", "") or "").strip().lower()
+    if not user_email:
+        return False
+    return any(
+        assignment.musician
+        and (assignment.musician.email or "").strip().lower() == user_email
+        for assignment in event.assignments
+    )
+
+
 def _normalize_quantities(
     instruments: List[BandInstrument],
     raw_quantities: Optional[dict[int, int]],
@@ -89,6 +132,38 @@ def _get_musician(db: Session, musician_id: int) -> BandMusician:
     if musician is None:
         raise HTTPException(status_code=404, detail="Músico no encontrado")
     return musician
+
+
+def _resolve_musician_for_user(db: Session, user_id: int) -> BandMusician:
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    email = (user.email or "").strip()
+    if not email:
+        raise HTTPException(status_code=400, detail="El usuario no tiene correo registrado")
+    musician = (
+        db.query(BandMusician)
+        .filter(func.lower(BandMusician.email) == email.lower())
+        .first()
+    )
+    if musician is not None:
+        if musician.name != user.username:
+            musician.name = user.username
+        return musician
+    musician = BandMusician(name=user.username, email=email)
+    db.add(musician)
+    db.flush()
+    return musician
+
+
+def _resolve_target_musician(
+    db: Session, musician_id: Optional[int], user_id: Optional[int]
+) -> BandMusician:
+    if user_id is not None:
+        return _resolve_musician_for_user(db, user_id)
+    if musician_id is not None:
+        return _get_musician(db, musician_id)
+    raise HTTPException(status_code=400, detail="Debes seleccionar un usuario o músico")
 
 
 def _email_in_use(db: Session, email: str, excluding_id: Optional[int] = None) -> bool:
@@ -212,13 +287,15 @@ def delete_band_musician(
 @router.get("/events/", response_model=List[BandEventResponse])
 def read_band_events(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_bandleader),
+    current_user: User = Depends(get_current_user),
 ):
     events = (
         db.query(BandEvent)
         .order_by(BandEvent.event_date, BandEvent.event_time, BandEvent.id)
         .all()
     )
+    if getattr(current_user, "role", "bandleader") != "bandleader":
+        events = [event for event in events if _user_assigned_to_event(current_user, event)]
     return [event.to_dict() for event in events]
 
 
@@ -240,12 +317,16 @@ def create_band_event(
     if not instruments:
         raise HTTPException(status_code=400, detail="Crea al menos un instrumento antes de añadir una fecha")
 
+    songs = _songs_for_ids(db, payload.song_ids)
+
     event = BandEvent(
         name=payload.name,
         event_date=payload.event_date,
         event_time=payload.event_time,
+        location=_clean_location(payload.location),
         slot_quantities=_normalize_quantities(instruments, payload.instrument_quantities),
         instruments=instruments,
+        songs=songs,
     )
     db.add(event)
     db.commit()
@@ -257,9 +338,14 @@ def create_band_event(
 def read_band_event(
     event_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_bandleader),
+    current_user: User = Depends(get_current_user),
 ):
-    return _get_event(db, event_id).to_dict()
+    event = _get_event(db, event_id)
+    if getattr(current_user, "role", "bandleader") != "bandleader" and not _user_assigned_to_event(
+        current_user, event
+    ):
+        raise HTTPException(status_code=403, detail="No tienes acceso a esta fecha")
+    return event.to_dict()
 
 
 @router.put("/events/{event_id}", response_model=BandEventResponse)
@@ -275,6 +361,12 @@ def update_band_event(
     for field in ("name", "event_date", "event_time"):
         if changes.get(field) is not None:
             setattr(event, field, changes[field])
+
+    if "location" in changes:
+        event.location = _clean_location(changes["location"])
+
+    if "song_ids" in changes:
+        event.songs = _songs_for_ids(db, changes["song_ids"] or [])
 
     if "instrument_ids" in changes:
         instruments = _instruments_for_ids(db, changes["instrument_ids"] or [])
@@ -320,7 +412,11 @@ def replace_band_assignments(
     event = _get_event(db, event_id)
     allowed_quantities = event.get_instrument_quantities()
     seen_slots: set[tuple[int, int]] = set()
-    prepared: list[tuple[int, int, int]] = []
+    existing_rsvp = {
+        (a.instrument_id, a.slot_index or 1, a.musician_id): (a.rsvp_status, a.rsvp_responded_at)
+        for a in event.assignments
+    }
+    prepared: list[tuple[int, int, int, str, Optional[datetime]]] = []
 
     for item in payload.assignments:
         if item.instrument_id not in allowed_quantities:
@@ -339,25 +435,244 @@ def replace_band_assignments(
                 status_code=400,
                 detail="Ese puesto ya tiene una persona asignada",
             )
-        _get_musician(db, item.musician_id)
+        musician = _resolve_target_musician(db, item.musician_id, item.user_id)
         seen_slots.add(slot_key)
-        prepared.append((item.instrument_id, item.slot_index, item.musician_id))
+        prev_status, prev_responded = existing_rsvp.get(
+            (item.instrument_id, item.slot_index, musician.id),
+            ("pending", None),
+        )
+        rsvp_status = item.rsvp_status or prev_status or "pending"
+        responded_at = (
+            datetime.now(timezone.utc)
+            if item.rsvp_status is not None and item.rsvp_status != prev_status
+            else prev_responded
+        )
+        prepared.append((item.instrument_id, item.slot_index, musician.id, rsvp_status, responded_at))
 
     event.assignments.clear()
     db.flush()
 
-    for instrument_id, slot_index, musician_id in prepared:
+    for instrument_id, slot_index, musician_id, rsvp_status, responded_at in prepared:
         event.assignments.append(
             BandEventAssignment(
                 instrument_id=instrument_id,
                 slot_index=slot_index,
                 musician_id=musician_id,
+                rsvp_status=rsvp_status,
+                rsvp_responded_at=responded_at,
             )
         )
 
     db.commit()
     db.refresh(event)
     return event.to_dict()
+
+
+@router.patch(
+    "/events/{event_id}/assignments/{assignment_id}/rsvp",
+    response_model=BandEventResponse,
+)
+def update_assignment_rsvp(
+    event_id: int,
+    assignment_id: int,
+    payload: BandAssignmentRsvpUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bandleader),
+):
+    event = _get_event(db, event_id)
+    assignment = next((a for a in event.assignments if a.id == assignment_id), None)
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Asignación no encontrada")
+
+    assignment.rsvp_status = payload.rsvp_status
+    assignment.rsvp_responded_at = (
+        None if payload.rsvp_status == "pending" else datetime.now(timezone.utc)
+    )
+    if payload.rsvp_status != "declined":
+        assignment.substitute_musician_id = None
+        assignment.substitute_status = None
+    db.commit()
+    db.refresh(event)
+    return event.to_dict()
+
+
+def _send_or_record_substitute_email(event: BandEvent, assignment: BandEventAssignment, musician: BandMusician) -> None:
+    email = (musician.email or "").strip()
+    if not email or email.lower().endswith("@local.band"):
+        assignment.substitute_email_status = "no_email"
+        assignment.substitute_email_error = None
+        return
+
+    _, sent_item = send_substitute_notification(
+        event=event,
+        assignment_id=assignment.id,
+        substitute_musician_id=musician.id,
+        instrument_name=assignment.instrument.name if assignment.instrument else "Instrumento",
+        original_musician_name=assignment.musician.name if assignment.musician else None,
+        substitute_name=musician.name,
+        to_email=email,
+    )
+    assignment.substitute_email_status = sent_item.status
+    assignment.substitute_email_error = sent_item.error
+
+
+@router.post(
+    "/events/{event_id}/assignments/{assignment_id}/substitute",
+    response_model=BandEventResponse,
+)
+def request_assignment_substitute(
+    event_id: int,
+    assignment_id: int,
+    payload: BandSubstituteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bandleader),
+):
+    event = _get_event(db, event_id)
+    assignment = next((a for a in event.assignments if a.id == assignment_id), None)
+    if assignment is None or assignment.is_cancelled:
+        raise HTTPException(status_code=404, detail="Asignación no encontrada")
+
+    musician = _resolve_target_musician(db, payload.musician_id, payload.user_id)
+    already_in_event = any(
+        (not item.is_cancelled)
+        and (
+            item.musician_id == musician.id
+            or (item.substitute_status == "pending" and item.substitute_musician_id == musician.id)
+        )
+        for item in event.assignments
+    )
+    if already_in_event:
+        raise HTTPException(
+            status_code=400,
+            detail="Ese usuario ya está asignado o invitado en esta fecha",
+        )
+
+    assignment.substitute_musician_id = musician.id
+    assignment.substitute_status = "pending"
+    _send_or_record_substitute_email(event, assignment, musician)
+    db.commit()
+    db.refresh(event)
+    return event.to_dict()
+
+
+@router.post(
+    "/events/{event_id}/assignments/{assignment_id}/substitute/retry-email",
+    response_model=BandEventResponse,
+)
+def retry_substitute_email(
+    event_id: int,
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bandleader),
+):
+    event = _get_event(db, event_id)
+    assignment = next((a for a in event.assignments if a.id == assignment_id), None)
+    if assignment is None or assignment.is_cancelled or assignment.substitute_status != "pending" or not assignment.substitute_musician:
+        raise HTTPException(status_code=404, detail="Solicitud de suplencia no encontrada")
+
+    _send_or_record_substitute_email(event, assignment, assignment.substitute_musician)
+    db.commit()
+    db.refresh(event)
+    return event.to_dict()
+
+
+@router.post(
+    "/events/{event_id}/assignments/{assignment_id}/cancel",
+    response_model=BandEventResponse,
+)
+def cancel_assignment_role(
+    event_id: int,
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bandleader),
+):
+    event = _get_event(db, event_id)
+    assignment = next((a for a in event.assignments if a.id == assignment_id), None)
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Asignación no encontrada")
+
+    assignment.is_cancelled = True
+    assignment.substitute_musician_id = None
+    assignment.substitute_status = None
+    db.commit()
+    db.refresh(event)
+    return event.to_dict()
+
+
+@router.get("/substitutions/pending", response_model=List[PendingSubstitutionResponse])
+def read_pending_substitutions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    user_email = (getattr(current_user, "email", "") or "").strip().lower()
+    if not user_email:
+        return []
+
+    assignments = (
+        db.query(BandEventAssignment)
+        .filter(
+            BandEventAssignment.substitute_status == "pending",
+            BandEventAssignment.is_cancelled.is_(False),
+        )
+        .all()
+    )
+    results = []
+    for item in assignments:
+        sub = item.substitute_musician
+        if not sub or (sub.email or "").strip().lower() != user_email:
+            continue
+        if not item.event or not item.instrument:
+            continue
+        results.append(
+            {
+                "assignment_id": item.id,
+                "event_id": item.event.id,
+                "event_name": item.event.name,
+                "event_date": item.event.event_date.isoformat(),
+                "event_time": item.event.event_time.strftime("%H:%M:%S"),
+                "location": item.event.location,
+                "instrument_name": item.instrument.name,
+                "original_musician_name": item.musician.name if item.musician else None,
+            }
+        )
+    return results
+
+
+@router.post("/substitutions/{assignment_id}/respond")
+def respond_to_substitution(
+    assignment_id: int,
+    payload: BandSubstituteRespondRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    user_email = (getattr(current_user, "email", "") or "").strip().lower()
+    assignment = (
+        db.query(BandEventAssignment)
+        .filter(BandEventAssignment.id == assignment_id)
+        .first()
+    )
+    if (
+        assignment is None
+        or assignment.is_cancelled
+        or assignment.substitute_status != "pending"
+        or not assignment.substitute_musician
+        or (assignment.substitute_musician.email or "").strip().lower() != user_email
+    ):
+        raise HTTPException(status_code=404, detail="Solicitud de suplencia no encontrada")
+
+    if payload.accept:
+        assignment.replaced_musician_name = assignment.musician.name if assignment.musician else None
+        assignment.musician_id = assignment.substitute_musician_id
+        assignment.rsvp_status = "confirmed"
+        assignment.rsvp_responded_at = datetime.now(timezone.utc)
+        assignment.substitute_musician_id = None
+        assignment.substitute_status = "accepted"
+    else:
+        assignment.substitute_musician_id = None
+        assignment.substitute_status = "declined"
+
+    db.commit()
+    return {"status": "accepted" if payload.accept else "declined"}
 
 
 @router.get(
@@ -526,6 +841,75 @@ def respond_band_rsvp(
         content=_rsvp_page(
             "Respuesta registrada",
             f"Registramos que {musician_name} no puede asistir a «{event_name}». Avisaremos para buscar un reemplazo.",
+            "#b91c1c",
+        )
+    )
+
+
+@router.get("/substitutions/rsvp", response_class=HTMLResponse)
+def respond_substitute_rsvp(
+    token: str = Query(...),
+    response: Literal["accepted", "declined"] = Query(...),
+    db: Session = Depends(get_db),
+):
+    parsed = verify_substitute_token(token)
+    if parsed is None:
+        return HTMLResponse(
+            content=_rsvp_page(
+                "Enlace no válido",
+                "El enlace de suplencia no es válido o ha sido alterado.",
+                "#b91c1c",
+            ),
+            status_code=400,
+        )
+
+    assignment_id, substitute_musician_id = parsed
+    assignment = (
+        db.query(BandEventAssignment)
+        .filter(
+            BandEventAssignment.id == assignment_id,
+            BandEventAssignment.substitute_musician_id == substitute_musician_id,
+            BandEventAssignment.substitute_status == "pending",
+            BandEventAssignment.is_cancelled.is_(False),
+        )
+        .first()
+    )
+    if assignment is None:
+        return HTMLResponse(
+            content=_rsvp_page(
+                "Solicitud no disponible",
+                "Esta solicitud de suplencia ya fue respondida, cancelada o no existe.",
+                "#b91c1c",
+            ),
+            status_code=404,
+        )
+
+    substitute_name = assignment.substitute_musician.name if assignment.substitute_musician else "Músico"
+    event_name = assignment.event.name if assignment.event else "el evento"
+
+    if response == "accepted":
+        assignment.replaced_musician_name = assignment.musician.name if assignment.musician else None
+        assignment.musician_id = substitute_musician_id
+        assignment.rsvp_status = "confirmed"
+        assignment.rsvp_responded_at = datetime.now(timezone.utc)
+        assignment.substitute_musician_id = None
+        assignment.substitute_status = "accepted"
+        db.commit()
+        return HTMLResponse(
+            content=_rsvp_page(
+                "Suplencia aceptada",
+                f"¡Gracias, {substitute_name}! Quedaste confirmado/a para suplir en «{event_name}».",
+                "#15803d",
+            )
+        )
+
+    assignment.substitute_musician_id = None
+    assignment.substitute_status = "declined"
+    db.commit()
+    return HTMLResponse(
+        content=_rsvp_page(
+            "Suplencia rechazada",
+            f"Registramos que no podrás cubrir esta suplencia en «{event_name}». El bandleader podrá asignar a otra persona.",
             "#b91c1c",
         )
     )

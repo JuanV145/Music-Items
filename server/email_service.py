@@ -149,6 +149,35 @@ def _build_rsvp_url(event_id: int, musician_id: int, response: str) -> str:
     return f"{_public_backend_url()}/api/bands/rsvp?{query}"
 
 
+def create_substitute_token(assignment_id: int, substitute_musician_id: int) -> str:
+    payload = f"sub:{assignment_id}:{substitute_musician_id}".encode("utf-8")
+    sig = hmac.new(_rsvp_secret(), payload, hashlib.sha256).digest()
+    token_raw = payload + b"." + base64.urlsafe_b64encode(sig)
+    return base64.urlsafe_b64encode(token_raw).decode("ascii")
+
+
+def verify_substitute_token(token: str) -> Optional[tuple[int, int]]:
+    try:
+        raw = base64.urlsafe_b64decode(token.encode("ascii"))
+        payload, sig_b64 = raw.split(b".", 1)
+        expected_sig = hmac.new(_rsvp_secret(), payload, hashlib.sha256).digest()
+        provided_sig = base64.urlsafe_b64decode(sig_b64)
+        if not hmac.compare_digest(expected_sig, provided_sig):
+            return None
+        prefix, assignment_id_str, musician_id_str = payload.decode("utf-8").split(":", 2)
+        if prefix != "sub":
+            return None
+        return int(assignment_id_str), int(musician_id_str)
+    except Exception:
+        return None
+
+
+def _build_substitute_rsvp_url(assignment_id: int, substitute_musician_id: int, response: str) -> str:
+    token = create_substitute_token(assignment_id, substitute_musician_id)
+    query = urlencode({"token": token, "response": response})
+    return f"{_public_backend_url()}/api/bands/substitutions/rsvp?{query}"
+
+
 _MONTHS = (
     "enero",
     "febrero",
@@ -477,3 +506,146 @@ def send_notifications(event: BandEvent) -> tuple[EmailConfig, List[Notification
         return config, [_send_via_brevo(item, config) for item in emails]
 
     return config, [_send_one(item, config) for item in emails]
+
+
+def send_substitute_notification(
+    event: BandEvent,
+    assignment_id: int,
+    substitute_musician_id: int,
+    instrument_name: str,
+    original_musician_name: Optional[str],
+    substitute_name: str,
+    to_email: str,
+) -> tuple[EmailConfig, NotificationEmail]:
+    config = EmailConfig.from_env()
+    date_label = format_event_date(event)
+    time_label = format_event_time(event)
+    location_label = (event.location or "").strip()
+    accept_url = _build_substitute_rsvp_url(assignment_id, substitute_musician_id, "accepted")
+    decline_url = _build_substitute_rsvp_url(assignment_id, substitute_musician_id, "declined")
+    safe_accept = html.escape(accept_url, quote=True)
+    safe_decline = html.escape(decline_url, quote=True)
+
+    safe_musician = html.escape(substitute_name)
+    safe_event = html.escape(event.name)
+    safe_date = html.escape(date_label)
+    safe_time = html.escape(time_label)
+    safe_instrument = html.escape(instrument_name)
+    safe_location = html.escape(location_label)
+    location_html = (
+        f'<p style="margin:0 0 8px;font-size:13px;color:#78716c;">'
+        f'<strong style="color:#1c1917;">Lugar:</strong> {safe_location}</p>'
+        if location_label
+        else ""
+    )
+    replaces_text = (
+        f" para suplir a {original_musician_name}" if original_musician_name else ""
+    )
+    safe_replaces = html.escape(replaces_text)
+
+    subject = f"Solicitud de suplencia · {event.name} · {instrument_name}"
+    body = (
+        f"Hola {substitute_name},\n\n"
+        f"Te invitamos a cubrir una suplencia{replaces_text} en {event.name}.\n"
+        f"Fecha: {date_label}\n"
+        f"Hora: {time_label}\n"
+        + (f"Lugar: {location_label}\n" if location_label else "")
+        + f"Rol/Instrumento: {instrument_name}\n\n"
+        + f"Aceptar suplencia: {accept_url}\n"
+        + f"Rechazar suplencia: {decline_url}\n"
+    )
+    html_body = f"""<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Suplencia · {safe_event}</title>
+  </head>
+  <body style="margin:0;padding:24px 12px;background-color:#f4f1ea;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e7e2d8;box-shadow:0 8px 24px rgba(28,25,23,0.08);">
+      <tr>
+        <td style="background-color:#181614;padding:24px 28px;color:#f8f5ef;">
+          <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#d6a15c;font-weight:700;">
+            Acordes y Letras · Solicitud de suplencia
+          </p>
+          <h1 style="margin:0;font-size:22px;line-height:1.25;font-weight:700;color:#ffffff;">
+            {safe_event}
+          </h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <p style="margin:0 0 14px;font-size:16px;line-height:1.5;">
+            Hola <strong>{safe_musician}</strong>,
+          </p>
+          <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#44403c;">
+            El bandleader te solicita cubrir un rol{safe_replaces} en esta fecha:
+          </p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#faf8f3;border:1px solid #e7e2d8;border-radius:10px;margin-bottom:22px;">
+            <tr>
+              <td style="padding:16px 18px;">
+                <p style="margin:0 0 8px;font-size:13px;color:#78716c;">
+                  <strong style="color:#1c1917;">Fecha:</strong> {safe_date}
+                </p>
+                <p style="margin:0 0 8px;font-size:13px;color:#78716c;">
+                  <strong style="color:#1c1917;">Hora:</strong> {safe_time}
+                </p>
+                {location_html}
+                <p style="margin:0;font-size:13px;color:#78716c;">
+                  <strong style="color:#1c1917;">Instrumento / Rol:</strong>
+                  <span style="display:inline-block;margin-left:4px;padding:2px 10px;border-radius:999px;background-color:#efe6d5;color:#7c4d12;font-weight:600;">
+                    {safe_instrument}
+                  </span>
+                </p>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0 0 22px;font-size:14px;line-height:1.5;color:#57534e;">
+            Responde directamente desde aquí con un clic:
+          </p>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 12px;">
+            <tr>
+              <td style="padding-right:10px;">
+                <a href="{safe_accept}" style="display:inline-block;padding:12px 22px;background-color:#15803d;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;border-radius:8px;">
+                  ✓ Aceptar
+                </a>
+              </td>
+              <td style="padding-left:10px;">
+                <a href="{safe_decline}" style="display:inline-block;padding:12px 22px;background-color:#b91c1c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;border-radius:8px;">
+                  ✕ Rechazar
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 28px;background-color:#faf8f3;border-top:1px solid #e7e2d8;font-size:12px;color:#78716c;text-align:center;">
+          Enviado desde Gestión de Bandas · Acordes y Letras
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+
+    item = NotificationEmail(
+        to=to_email,
+        musician_name=substitute_name,
+        instrument=instrument_name,
+        subject=subject,
+        body=body,
+        html_body=html_body,
+    )
+    if not config.smtp_configured:
+        logger.info("CORREO SUPLENCIA SIMULADO -> %s | %s\n%s", item.to, item.subject, item.body)
+        return config, NotificationEmail(
+            to=item.to,
+            musician_name=item.musician_name,
+            instrument=item.instrument,
+            subject=item.subject,
+            body=item.body,
+            status="simulated",
+        )
+    if config.mode == "brevo":
+        return config, _send_via_brevo(item, config)
+    return config, _send_one(item, config)

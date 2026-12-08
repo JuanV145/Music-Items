@@ -1,208 +1,217 @@
-<header [formGroup]="form" [class.view-only]="viewOnly">
+<header class="studio-song-header" [formGroup]="form" [class.view-only]="viewOnly">
+  @if (viewOnly) {
+    <input type="hidden" id="songTitle" [value]="form.value.title || ''" />
+    <input type="hidden" id="songArtist" [value]="form.value.artist || ''" />
+    <input type="hidden" id="currentKey" [value]="form.value.key || 'C'" />
+    <input type="hidden" id="currentMode" [value]="form.value.mode || ''" />
+    <input type="hidden" id="songTempo" [value]="form.value.tempo || 72" />
+    <input type="hidden" id="songTime" [value]="form.value.time || '4/4'" />
+  }
 
-  <div class="header-content">
-
-    <ng-container *ngIf="viewOnly">
-
-      <input type="hidden" id="songTitle" [value]="form.value.title || ''">
-      <input type="hidden" id="songArtist" [value]="form.value.artist || ''">
-      <input type="hidden" id="currentKey" [value]="form.value.key || 'C'">
-      <input type="hidden" id="currentMode" [value]="form.value.mode || ''">
-      <input type="hidden" id="songTempo" [value]="form.value.tempo || 72">
-      <input type="hidden" id="songTime" [value]="form.value.time || '4/4'">
-
-    </ng-container>
-
-    <!-- Lectura: la cabecera es una ficha de atril, no una barra de botones. -->
-    <div class="reader-masthead" *ngIf="viewOnly && !hideMetadata">
-
+  <div class="header-main">
+    @if (viewOnly && !hideMetadata) {
       <div class="reader-identity">
-        <span class="reader-kicker">
-          <span class="staff-mark" aria-hidden="true"></span>
-          cancionero · lectura
-        </span>
+        <div class="title-line">
+          <span class="module-tag">ATRIL</span>
+          <h1 class="reader-title">{{ form.value.title || 'Sin título' }}</h1>
+          <span class="reader-artist">{{ form.value.artist || 'Sin artista' }}</span>
+        </div>
 
-        <h1 class="reader-title">{{ form.value.title || 'Sin título' }}</h1>
-        <p class="reader-artist">{{ form.value.artist || 'Sin artista' }}</p>
+        <div class="reader-badges">
+          <span class="tech-chip" title="Clave">
+            <small>CLAVE</small>
+            <strong>{{ form.value.key || 'C' }}{{ form.value.mode }}</strong>
+          </span>
+          <span class="tech-chip" title="Tempo">
+            <small>TEMPO</small>
+            <strong>{{ form.value.tempo || 72 }} BPM</strong>
+          </span>
+          <span class="tech-chip" title="Compás">
+            <small>COMPÁS</small>
+            <strong>{{ form.value.time || '4/4' }}</strong>
+          </span>
+        </div>
       </div>
+    }
 
-      <dl class="reader-specs">
-        <div class="spec">
-          <dt>clave</dt>
-          <dd>{{ form.value.key || 'C' }}{{ form.value.mode }}</dd>
-        </div>
+    @if (!viewOnly) {
+      <div class="editor-bar">
+        <h1 class="sr-only">Editor de canciones</h1>
 
-        <div class="spec">
-          <dt>tempo</dt>
-          <dd>{{ form.value.tempo || 72 }}<small>bpm</small></dd>
-        </div>
+        <div class="editor-fields">
+          <span class="module-tag">EDITOR</span>
 
-        <div class="spec">
-          <dt>compás</dt>
-          <dd>{{ form.value.time || '4/4' }}</dd>
-        </div>
-      </dl>
+          <label class="inline-field field-title">
+            <span class="field-lbl">Título</span>
+            <input
+              class="studio-inp"
+              formControlName="title"
+              id="songTitle"
+              placeholder="Sin título"
+              aria-label="Título"
+            />
+          </label>
 
-    </div>
+          <label class="inline-field field-artist">
+            <span class="field-lbl">Artista</span>
+            <input
+              class="studio-inp"
+              formControlName="artist"
+              id="songArtist"
+              placeholder="Sin artista"
+              aria-label="Artista"
+            />
+          </label>
 
-    <!-- Edición: título y artista mandan; los datos son una ficha técnica. -->
-    <div class="editor-masthead" *ngIf="!viewOnly">
-
-      <div class="identity-row">
-
-        <label class="identity-field identity-title">
-          <span class="field-label">título</span>
-          <input class="identity-input" formControlName="title" id="songTitle" placeholder="Sin título"
-                 aria-label="Título">
-        </label>
-
-        <label class="identity-field identity-artist">
-          <span class="field-label">artista</span>
-          <input class="identity-input" formControlName="artist" id="songArtist" placeholder="Sin artista"
-                 aria-label="Artista">
-        </label>
-
-      </div>
-
-      <div class="meta-row">
-
-        <div class="meta-field">
-          <span class="meta-label">clave</span>
-
-          <div class="key-pair">
-            <select class="select-inp w-key" formControlName="key" id="currentKey" aria-label="Clave">
-
-              <option>Ab</option>
-              <option>A</option>
-              <option>A#</option>
-              <option>Bb</option>
-              <option>B</option>
-              <option>C</option>
-              <option>C#</option>
-              <option>Db</option>
-              <option>D</option>
-              <option>D#</option>
-              <option>Eb</option>
-              <option>E</option>
-              <option>F</option>
-              <option>F#</option>
-              <option>Gb</option>
-              <option>G</option>
-              <option>G#</option>
-
-            </select>
-
-            <select class="select-inp w-mode" formControlName="mode" id="currentMode" aria-label="Modo">
-
-              <option value="">Mayor</option>
-              <option value="m">Menor</option>
-
-            </select>
+          <div class="inline-field">
+            <span class="field-lbl">Clave</span>
+            <div class="key-pair">
+              <select class="studio-inp mono-inp w-key" formControlName="key" id="currentKey" aria-label="Clave">
+                <option>Ab</option>
+                <option>A</option>
+                <option>A#</option>
+                <option>Bb</option>
+                <option>B</option>
+                <option>C</option>
+                <option>C#</option>
+                <option>Db</option>
+                <option>D</option>
+                <option>D#</option>
+                <option>Eb</option>
+                <option>E</option>
+                <option>F</option>
+                <option>F#</option>
+                <option>Gb</option>
+                <option>G</option>
+                <option>G#</option>
+              </select>
+              <select class="studio-inp w-mode" formControlName="mode" id="currentMode" aria-label="Modo">
+                <option value="">Mayor</option>
+                <option value="m">Menor</option>
+              </select>
+            </div>
           </div>
+
+          <label class="inline-field">
+            <span class="field-lbl">BPM</span>
+            <input
+              class="studio-inp mono-inp w-tempo"
+              type="text"
+              formControlName="tempo"
+              id="songTempo"
+              aria-label="Tempo"
+            />
+          </label>
+
+          <label class="inline-field">
+            <span class="field-lbl">Compás</span>
+            <input
+              class="studio-inp mono-inp w-time"
+              type="text"
+              formControlName="time"
+              id="songTime"
+              aria-label="Compás"
+            />
+          </label>
+
+          @if (!viewOnly && canEditYoutube) {
+            <label class="inline-field">
+              <span class="field-lbl">YouTube</span>
+              <input
+                class="studio-inp"
+                type="url"
+                formControlName="youtubeUrl"
+                id="songYoutubeUrl"
+                placeholder="https://youtu.be/..."
+                aria-label="Enlace de YouTube"
+              />
+            </label>
+          }
         </div>
+      </div>
+    }
 
-        <div class="meta-field">
-          <span class="meta-label">tempo</span>
+    <div class="header-right">
+      @if (!hideMetronome) {
+        <app-studio-transport
+          id="metronomeBtn"
+          [isPlaying]="isMetronomePlaying"
+          [showStop]="false"
+          [bpm]="numericTempo"
+          [timeSignature]="form.value.time || '4/4'"
+          [playLabel]="isMetronomePlaying ? 'Detener metrónomo' : 'Iniciar metrónomo'"
+          (playToggle)="toggleMetronome.emit()"
+        />
+      }
 
-          <input class="meta-input w-tempo" type="text" formControlName="tempo" id="songTempo" aria-label="Tempo">
+      <div class="header-actions">
+        @if (!viewOnly) {
+          <input
+            type="file"
+            id="file-input"
+            accept=".txt"
+            style="display: none"
+            (change)="fileSelected.emit($event)"
+          />
+          <label for="file-input" class="btn-tool" title="Importar archivo TXT">
+            <app-icon name="upload" [size]="13" />
+            <span>Importar</span>
+          </label>
+        }
 
-        </div>
-
-        <div class="meta-field">
-          <span class="meta-label">compás</span>
-
-          <input class="select-inp w-time" type="text" formControlName="time" id="songTime" aria-label="Compás">
-
-        </div>
-
-        <button class="btn btn-ghost metronome-btn" id="metronomeBtn" *ngIf="!hideMetronome"
-          (click)="toggleMetronome.emit()">
-
-          {{ isMetronomePlaying ? '■ Detener' : '♩ Iniciar' }}
-
+        <button type="button" class="btn-tool" (click)="showLoadSongDialog.emit()">
+          <app-icon name="folder" [size]="13" />
+          <span>Cargar</span>
         </button>
 
-        <div class="metronome-volume" id="metronomeVolumeContainer" *ngIf="!hideMetronome">
+        <button type="button" class="btn-tool" (click)="openTranspose.emit()">
+          <app-icon name="arrow-left-right" [size]="13" />
+          <span>Transportar</span>
+        </button>
 
-          <label class="meta-label" for="metronomeVolumeSlider">volumen</label>
+        <button type="button" class="btn-tool" (click)="exportPDF.emit()">
+          <app-icon name="download" [size]="13" />
+          <span>PDF</span>
+        </button>
 
-          <input type="range" min="0" max="100" formControlName="metronomeVolume" class="volume-slider"
-            id="metronomeVolumeSlider">
+        @if (!hideYoutube) {
+          <button
+            type="button"
+            class="btn-tool"
+            id="youtubeToggleBtn"
+            [disabled]="!hasYoutubeUrl"
+            (click)="toggleYoutubePanel.emit()"
+            [title]="hasYoutubeUrl ? 'Abrir video de YouTube' : 'Sin video guardado'"
+          >
+            <app-icon name="youtube" [size]="14" />
+            <span>{{ hasYoutubeUrl ? 'YouTube' : 'Sin video' }}</span>
+          </button>
+          @if (!hasYoutubeUrl && canEditYoutube && viewOnly && currentSongId !== null) {
+            <a
+              class="btn-tool"
+              [routerLink]="['/modificar']"
+              [queryParams]="{ id: currentSongId }"
+              title="Agregar enlace de YouTube en el Editor"
+            >
+              <span>Agregar video</span>
+            </a>
+          }
+        }
 
-          <span id="volumeValue">
-            {{ form.value.metronomeVolume }}%
-          </span>
+        @if (!viewOnly) {
+          <button type="button" class="btn-tool" (click)="exportTXT.emit()">
+            <app-icon name="file-text" [size]="13" />
+            <span>TXT</span>
+          </button>
+        }
 
-        </div>
-
+        @if (!hideSave) {
+          <button type="button" class="btn-tool btn-save" (click)="saveSong.emit()">
+            <app-icon name="save" [size]="13" />
+            <span>Guardar</span>
+          </button>
+        }
       </div>
-
     </div>
-
-    <div class="header-actions">
-
-      <input *ngIf="!viewOnly" type="file" id="file-input" accept=".txt" style="display: none;"
-        (change)="fileSelected.emit($event)">
-
-      <label *ngIf="!viewOnly" for="file-input" class="btn btn-ghost">
-        Importar
-      </label>
-
-      <button class="btn btn-ghost" (click)="showLoadSongDialog.emit()">
-
-        <svg class="load-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 3v10.5m0 0 3.5-3.5m-3.5 3.5-3.5-3.5M4 14.5h4.5l1.3 2h4.4l1.3-2H20V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4.5Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" />
-        </svg>
-        Cargar
-
-      </button>
-
-      <button class="btn btn-ghost" (click)="openTranspose.emit()">
-
-        <svg class="transpose-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.3" />
-          <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.1" />
-          <path d="M12 3v3M12 18v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.1" />
-          <path d="m12 8.8 2.4 3.2-2.4 3.2-2.4-3.2L12 8.8Z" fill="currentColor" />
-        </svg>
-        Transportar
-
-      </button>
-
-      <button class="btn btn-ghost" (click)="exportPDF.emit()">
-
-        <svg class="adobe-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path fill="#eb1000" d="M1.5 22 9 2h3.4L5 22H1.5Zm21 0L15 2h-3.4L19 22h3.5ZM6.2 15.8h11.6l1.3 3.4H4.9l1.3-3.4Z" />
-        </svg>
-        PDF
-
-      </button>
-
-      <button class="btn btn-ghost" id="youtubeToggleBtn" *ngIf="!hideYoutube" (click)="toggleYoutubePanel.emit()"
-        title="Mostrar video">
-
-        <svg class="youtube-logo" viewBox="0 0 24 17" aria-hidden="true" focusable="false">
-          <path fill="#ff0033" d="M23.5 2.7a3 3 0 0 0-2.1-2.1C19.6 0 12 0 12 0S4.4 0 2.6.6A3 3 0 0 0 .5 2.7 31.4 31.4 0 0 0 0 8.5s0 3.8.5 5.8a3 3 0 0 0 2.1 2.1c1.8.6 9.4.6 9.4.6s7.6 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 8.5s0-3.8-.5-5.8Z" />
-          <path fill="#fff" d="m9.6 12 6.3-3.5-6.3-3.5V12Z" />
-        </svg>
-        YouTube
-
-      </button>
-
-      <button *ngIf="!viewOnly" class="btn btn-ghost" (click)="exportTXT.emit()">
-
-        TXT
-
-      </button>
-
-      <button class="btn btn-ghost btn-save" *ngIf="!hideSave" (click)="saveSong.emit()">
-
-        Guardar
-
-      </button>
-
-    </div>
-
   </div>
-
 </header>

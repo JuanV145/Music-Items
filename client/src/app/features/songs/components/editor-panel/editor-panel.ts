@@ -36,14 +36,39 @@ export class EditorPanelComponent {
     this.textChanged.emit();
   }
 
+  private readonly sectionLabels: Record<string, string> = {
+    intro: 'Intro',
+    verse: 'Estrofa',
+    'pre-chorus': 'Pre-Coro',
+    chorus: 'Coro',
+    'post-chorus': 'Post-Coro',
+    bridge: 'Puente',
+    outro: 'Salida',
+    vamp: 'Vamp',
+    refrain: 'Estribillo',
+    solo: 'Solo',
+    instrumental: 'Instrumental',
+  };
+
   insertSection(sectionName: string): void {
+    const label = this.sectionLabels[sectionName] ?? sectionName;
     if (!this.editorRef) {
-      this.sectionInserted.emit(sectionName);
+      this.sectionInserted.emit(label);
       return;
     }
 
     const textarea = this.editorRef.nativeElement;
-    const insertText = `\n[${sectionName.toUpperCase()}]\n`;
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`\\[${escaped}(?:\\s+(\\d+))?\\]`, 'gi');
+    let maxNum = 0;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(textarea.value)) !== null) {
+      const num = match[1] ? Number(match[1]) : 1;
+      if (num > maxNum) maxNum = num;
+    }
+
+    const numberedLabel = `${label} ${maxNum + 1}`;
+    const insertText = `\n[${numberedLabel}]\n`;
 
     const startPos = textarea.selectionStart;
     const endPos = textarea.selectionEnd;

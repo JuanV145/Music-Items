@@ -17,25 +17,17 @@
   max-height: min(82vh, 740px);
   overflow: hidden;
   box-sizing: border-box;
-  padding: 1.3rem;
-  border: 1px solid var(--atril-line);
-  border-radius: 1px;
-  background:
-    radial-gradient(ellipse at 100% 0, rgba(139, 92, 246, 0.16), transparent 48%),
-    linear-gradient(160deg, #150d26, #0a0615 80%);
+  padding: 1.15rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.7);
-  animation: modal-enter 200ms var(--ease-out) both;
+  box-shadow: var(--shadow-lg);
+  animation: modal-enter 160ms var(--ease-out) both;
 }
 
 .modal::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 72px;
-  height: 1px;
-  background: var(--atril-brass);
-  content: '';
+  display: none;
 }
 
 .modal-heading {
@@ -66,11 +58,11 @@
 .modal h3 {
   margin: 0;
   color: var(--text);
-  font-family: var(--font-accent);
-  font-size: clamp(1.4rem, 4vw, 1.65rem);
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 .song-count {
@@ -126,8 +118,8 @@
 @media (hover: hover) and (pointer: fine) {
 
   .song-item:hover {
-    border-left-color: var(--atril-brass);
-    background: linear-gradient(90deg, rgba(193, 147, 76, 0.07), transparent 70%);
+    border-left-color: var(--accent);
+    background: var(--surface2);
   }
 }
 
@@ -139,11 +131,10 @@
 .song-title {
   overflow: hidden;
   color: var(--text);
-  font-family: var(--font-accent);
-  font-size: 1.08rem;
-  font-weight: 400;
-  letter-spacing: 0.005em;
-  line-height: 1.15;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

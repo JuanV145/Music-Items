@@ -14,18 +14,28 @@ import {
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
+import { MetronomeService } from '../../core/metronome/metronome.service';
 import { DawService, LoadedTrackPitch } from './services/daw.service';
 import { DawPitchService } from './services/daw-pitch.service';
 import { DawProjectService, ProjectMeta, TrackMeta } from './services/daw-project.service';
 import { audioBufferToWav } from './services/wav-encoder';
 import { shouldUpdateDawUi } from './daw-animation.utils';
 import * as fader from './daw-fader.utils';
-import { GridLine, RulerView, TimeMark, TimelineRuler, formatTime } from './timeline-ruler';
+import {
+  GridLine,
+  RulerView,
+  TimeMark,
+  TimelineRuler,
+  formatMeasureBeat,
+  formatTime,
+  parseTimeSignature,
+} from './timeline-ruler';
 import { WaveformCanvasRenderer } from './waveform-canvas-renderer';
 import { ClipInteractionController } from './clip-interaction.controller';
 import { DawTrackPanelComponent, TrackPanelItem } from './components/daw-track-panel/daw-track-panel.component';
 import { DawMixerShellComponent } from './components/daw-mixer-shell/daw-mixer-shell.component';
 import { DawProjectDialogComponent } from './components/daw-project-dialog/daw-project-dialog.component';
+import { AppIconComponent } from '../../shared/components/icon/icon.component';
 import {
   AudioTrack,
   MAX_FADER_DB,
@@ -56,17 +66,29 @@ interface RecoveryMarker {
 @Component({
   selector: 'app-daw',
   standalone: true,
-  imports: [CommonModule, FormsModule, DawTrackPanelComponent, DawMixerShellComponent, DawProjectDialogComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DawTrackPanelComponent,
+    DawMixerShellComponent,
+    DawProjectDialogComponent,
+    AppIconComponent,
+  ],
   templateUrl: './daw.component.html',
-  styleUrls: ['./daw.component.scss']
+  styleUrls: ['./daw.component.scss', './daw-timeline.scss']
 })
 export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy {
   readonly Math = Math;
-  readonly RULER_HEIGHT = 58;
-  readonly TRACK_HEIGHT = 66;
+  readonly RULER_HEIGHT = 32;
+  readonly TRACK_HEIGHT = 78;
   readonly MIN_SEMITONES = MIN_SEMITONES;
   readonly MAX_SEMITONES = MAX_SEMITONES;
   readonly FADER_STEPS = fader.FADER_STEPS;
+  readonly availableSignatures = ['4/4', '3/4', '6/8', '2/4'];
+  readonly availableKeys = [
+    'C', 'Cm', 'C#', 'D', 'Dm', 'Eb', 'E', 'Em',
+    'F', 'Fm', 'F#', 'G', 'Gm', 'Ab', 'A', 'Am', 'Bb', 'B', 'Bm',
+  ];
 
   get state() { return this.dawService.getState(); }
   get transpose(): number { return this.state.globalTranspose; }
@@ -135,10 +157,13 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
   playheadPosition = 0;
   currentTime = 0;
 
-  // Mezclador
+  // Mezclador e Inspector inferior
   masterVolume = 0.8;
   masterMeterLevel = 0;
   mixerCollapsed = false;
+  bottomTab: 'editor' | 'mixer' = 'editor';
+  selectedTrackId: string | null = null;
+  sessionKey = 'C';
   pitchDraft: number | null = null;
   private readonly qualityDraft: PitchQuality = 'High Quality';
 
@@ -213,6 +238,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
     private readonly ngZone: NgZone,
     private readonly projectService: DawProjectService,
     @Optional() private readonly auth?: AuthService,
+    @Optional() private readonly metronome?: MetronomeService,
   ) {
     this.masterVolume = this.state.masterVolume ?? 0.8;
     this.dawService.setMasterVolume(this.masterVolume);
@@ -246,6 +272,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
     // Si había cambios esperando el debounce, se intentan guardar al salir.
     this.flushPendingAutosave();
     this.dawService.stop();
+    this.metronome?.stop();
     if (this.animationFrameId !== null) cancelAnimationFrame(this.animationFrameId);
     this.animationFrameId = null;
     this.resizeObserver?.disconnect();
@@ -1045,9 +1072,32 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
       pixelsPerSecond: this.pixelsPerSecond(),
       scrollOffset: this.scrollOffset,
       visibleDuration: this.getVisibleDuration(),
-      projectDuration: this.getProjectDuration()
+      projectDuration: this.getProjectDuration(),
+      tempo: this.state.tempo || 120,
+      timeSignature: this.state.timeSignature || '4/4',
     };
   }
+
+  get measureBeatLabel(): string {
+    return formatMeasureBeat(this.currentTime, this.state.tempo || 120, this.state.timeSignature || '4/4');
+  }
+
+  get loopEnabled(): boolean {
+    return this.dawService.loopEnabled ?? false;
+  }
+
+  get isMetronomePlaying(): boolean {
+    return this.metronome?.isPlaying() ?? false;
+  }
+
+  get activeTrack(): AudioTrack | null {
+    const tracks = this.state.tracks;
+    if (!tracks.length) return null;
+    const id = this.selectedTrackId ?? this.selectedClip?.trackId ?? null;
+    return (id ? tracks.find((t) => t.id === id) : null) ?? tracks[0];
+  }
+
+
 
   getTimeMarks(): TimeMark[] { return this.ruler.marks(this.rulerView()); }
   getGridLines(): GridLine[] { return this.ruler.grid(this.rulerView()); }
@@ -1151,6 +1201,7 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
     event.preventDefault();
     event.stopPropagation();
     this.selectedClip = { trackId: track.id };
+    this.selectedTrackId = track.id;
     this.clips.begin(event, track, 'move');
   }
 
@@ -1158,7 +1209,50 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
     event.preventDefault();
     event.stopPropagation();
     this.selectedClip = { trackId: track.id };
+    this.selectedTrackId = track.id;
     this.clips.begin(event, track, direction === 'left' ? 'resize-left' : 'resize-right');
+  }
+
+  selectTrack(trackId: string): void {
+    this.selectedTrackId = trackId;
+    this.selectedClip = { trackId };
+    this.uiDirty = true;
+  }
+
+  onTrackPanelVolume(payload: { trackId: string; faderPos: number }): void {
+    delete this.trackVolumeDbDraft[payload.trackId];
+    this.dawService.updateTrack(payload.trackId, { volume: fader.volumeFromFaderPosition(payload.faderPos) });
+    this.uiDirty = true;
+  }
+
+  onTrackPanelPan(payload: { trackId: string; pan: number }): void {
+    this.dawService.updateTrack(payload.trackId, { pan: clamp(payload.pan, -1, 1) });
+    this.uiDirty = true;
+  }
+
+  onInspectorPanSlider(trackId: string, event: Event): void {
+    const raw = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(raw)) return;
+    const pan = Math.abs(raw) <= 3 ? 0 : clamp(raw / 100, -1, 1);
+    this.dawService.updateTrack(trackId, { pan });
+    this.uiDirty = true;
+  }
+
+  onInspectorClipField(track: AudioTrack, field: 'clipOffset' | 'clipDuration' | 'sourceOffset', rawValue: string | number): void {
+    const val = Number(rawValue);
+    if (!Number.isFinite(val) || val < 0) return;
+    const maxDur = track.audioBuffer?.duration ?? track.clipDuration;
+    if (field === 'clipOffset') {
+      this.dawService.updateTrack(track.id, { clipOffset: Math.max(0, val) });
+    } else if (field === 'sourceOffset') {
+      const nextSource = clamp(val, 0, Math.max(0, maxDur - 0.05));
+      const nextDur = Math.min(track.clipDuration, Math.max(0.05, maxDur - nextSource));
+      this.dawService.updateTrack(track.id, { sourceOffset: nextSource, clipDuration: nextDur });
+    } else {
+      const avail = Math.max(0.05, maxDur - (track.sourceOffset ?? 0));
+      this.dawService.updateTrack(track.id, { clipDuration: clamp(val, 0.05, avail) });
+    }
+    this.uiDirty = true;
   }
 
   onClipDoubleClick(track: AudioTrack): void {
@@ -1366,6 +1460,58 @@ export class DawComponent implements AfterViewInit, AfterViewChecked, OnDestroy 
   // ───────────────────────────── Transporte y mezclador ─────────────────────────────
 
   toggleMixer(): void { this.mixerCollapsed = !this.mixerCollapsed; }
+
+  selectBottomTab(tab: 'editor' | 'mixer'): void {
+    if (this.bottomTab === tab && !this.mixerCollapsed) return;
+    this.bottomTab = tab;
+    this.mixerCollapsed = false;
+  }
+
+  togglePlayPause(): void {
+    if (this.state.isPlaying) this.pause();
+    else this.play();
+  }
+
+  toggleLoop(): void {
+    this.dawService.toggleLoop?.();
+    this.uiDirty = true;
+  }
+
+  onTempoChange(raw: number | string): void {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = clamp(Math.round(parsed), 30, 260);
+    this.dawService.setTempo?.(clamped);
+    this.ruler.invalidate();
+    if (this.metronome?.isPlaying()) {
+      this.metronome.stop();
+      this.metronome.start(this.state.tempo);
+    }
+    this.uiDirty = true;
+  }
+
+  onTimeSignatureChange(sig: string): void {
+    this.dawService.setTimeSignature?.(sig);
+    this.ruler.invalidate();
+    if (this.metronome) {
+      const { beats } = parseTimeSignature(sig);
+      this.metronome.beatsPerMeasure.set(beats);
+    }
+    this.uiDirty = true;
+  }
+
+  toggleDawMetronome(): void {
+    if (!this.metronome) return;
+    if (this.metronome.isPlaying()) {
+      this.metronome.stop();
+    } else {
+      const { beats } = parseTimeSignature(this.state.timeSignature || '4/4');
+      this.metronome.beatsPerMeasure.set(beats);
+      this.metronome.start(this.state.tempo || 120);
+    }
+    this.uiDirty = true;
+  }
+
   play(): void { this.uiDirty = true; void this.dawService.start(); }
   pause(): void { this.dawService.pause(); this.uiDirty = true; }
   stop(): void { this.dawService.stop(); this.uiDirty = true; }

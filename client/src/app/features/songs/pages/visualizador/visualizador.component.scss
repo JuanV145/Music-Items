@@ -5,9 +5,7 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  background:
-    radial-gradient(980px 480px at 50% -18%, rgba(109, 40, 217, 0.18), transparent 64%),
-    var(--atril-ink);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -17,9 +15,10 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  gap: 0.8rem;
+  gap: 1px;
   overflow: hidden;
-  padding: 0.85rem clamp(0.7rem, 1.5vw, 1.3rem) 0.9rem;
+  padding: 0;
+  background: var(--border);
 }
 
 .workspace > app-editor-panel {
@@ -40,49 +39,35 @@
   flex: 1 1 auto;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--atril-line);
-  border-radius: 1px;
-  background: var(--atril-deep);
-  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.46);
+  background: var(--bg);
 }
 
 .status-bar {
   display: flex;
-  min-height: 38px;
+  height: 30px;
   flex: 0 0 auto;
   align-items: center;
   gap: 0;
   overflow-x: auto;
-  padding: 0 clamp(0.9rem, 2vw, 1.6rem);
-  border-top: 1px solid var(--atril-line);
-  background: rgba(7, 4, 14, 0.94);
+  padding: 0 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-soft);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.06em;
+  font-size: 11px;
   scrollbar-width: none;
-  text-transform: lowercase;
 }
 
-.status-bar::-webkit-scrollbar { display: none; }
-
-.status-bar::before {
-  width: 5px;
-  height: 5px;
-  flex: 0 0 auto;
-  margin-right: 0.7rem;
-  border-radius: 50%;
-  background: var(--atril-brass);
-  box-shadow: 0 0 8px rgba(193, 147, 76, 0.55);
-  content: '';
+.status-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .status-bar span {
   display: inline-flex;
   align-items: baseline;
   gap: 0.35rem;
-  padding: 0 clamp(0.7rem, 1.5vw, 1.25rem);
-  border-left: 1px solid var(--atril-line);
+  padding: 0 0.85rem;
+  border-left: 1px solid var(--border);
   white-space: nowrap;
 }
 
@@ -92,18 +77,21 @@
 }
 
 .status-bar b {
-  color: var(--atril-brass);
+  color: var(--text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 700px) {
-  .workspace { gap: 0.45rem; padding: 0.5rem 0.5rem 0.55rem; }
-  .status-bar { min-height: 34px; font-size: 0.55rem; }
-}
+@media (max-width: 768px) {
+  .workspace {
+    flex-direction: column;
+    overflow-y: auto;
+  }
 
-@media print {
-  :host { height: auto; overflow: visible; background: #fff; }
-  .workspace { overflow: visible; }
-  :host ::ng-deep .sections-grid { column-count: 1; }
+  .workspace > app-youtube-panel,
+  .workspace > app-song-preview {
+    width: 100%;
+    flex: 0 0 auto;
+    min-height: 60vh;
+  }
 }

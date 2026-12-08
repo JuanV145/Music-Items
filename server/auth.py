@@ -5,6 +5,7 @@ from typing import Optional, Union
 from fastapi import HTTPException
 from jose import JWTError, jwt
 from passlib.context import CryptContext
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import models
@@ -36,8 +37,19 @@ def get_password_hash(password):
     return pwd_context.hash(password)
 
 
+def normalize_username(username: str) -> str:
+    return " ".join((username or "").split())
+
+
 def get_user(db: Session, username: str):
-    return db.query(models.User).filter(models.User.username == username).first()
+    normalized = normalize_username(username)
+    if not normalized:
+        return None
+    return (
+        db.query(models.User)
+        .filter(func.lower(models.User.username) == normalized.lower())
+        .first()
+    )
 
 
 def authenticate_user(db: Session, username: str, password: str):

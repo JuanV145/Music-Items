@@ -54,7 +54,8 @@ describe('SongService', () => {
       tempo: '90',
       time_signature: '3/4',
       structure: 'Verso',
-      chords_lyrics: '[VERSO]\nD   A\nLetra'
+      chords_lyrics: '[VERSO]\nD   A\nLetra',
+      youtube_url: null
     });
     expect(request.request.body).not.toHaveProperty('id');
     expect(request.request.body).not.toHaveProperty('created_at');
