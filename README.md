@@ -15,10 +15,10 @@
 ### 🎵 Gestión de Canciones
 | Función | Descripción |
 |---------|-------------|
-| **Visualizador** | Visualiza canciones con vista previa sincronizada de acordes/letras, filtros **Solo letra** / **Solo acordes**, transposición en tiempo real e integración con metrónomo |
-| **Modificar** | Crea, edita y persiste canciones con metadatos completos (título, artista, tonalidad, tempo, compás, estructura) |
-| **Importar/Exportar** | Importa desde archivos `.txt`; exporta a TXT o PDF |
-| **Integración YouTube** | Busca e inserta videos de YouTube como referencia |
+| **Visualizador** | Visualiza canciones con 6 paneles (**Práctico**, **Solo letra**, **Solo acordes** y sus versiones **Completo** con estructura y repeticiones `xN`), transposición en tiempo real, apertura directa desde Repertorio (`/visualizador/:id`) e integración con metrónomo |
+| **Modificar** | Crea y edita canciones (solo bandleader) con metadatos completos (título, artista, tonalidad, tempo, compás, estructura y enlace de YouTube opcional) |
+| **Importar/Exportar** | Importa desde archivos `.txt`; exporta a TXT o PDF por panel (`Nombre_Panel_Tonalidad.pdf`) |
+| **Integración YouTube** | Reproductor incrustado (`youtube-nocookie.com`) en solo lectura a partir del enlace guardado por canción |
 | **Auto-transposición** | Transpone acordes instantáneamente a cualquier tonalidad con preferencia de alteraciones (♯/♭) |
 
 ### ⏱ Metrónomo
@@ -43,20 +43,24 @@
 | **Deshacer / rehacer** | Historial de hasta 50 pasos con `Ctrl+Z`, `Ctrl+Shift+Z` o `Ctrl+Y` y botones ↶ ↷. Los cambios rápidos del mismo gesto (arrastrar un fader, mover o recortar un clip) se agrupan en un solo paso |
 | **Recuperación** | Si el autoguardado falla, reintenta con backoff (5 s → 60 s) sin bloquear la edición. Al volver a entrar se ofrece recuperar la última sesión guardada mediante un marcador local (`daw:last-project`) |
 
-### 🎤 Gestión de Bandas
+### 🎤 Gestión de Bandas (solo bandleader)
 | Función | Descripción |
 |---------|-------------|
-| **Plantilla de músicos** | Matriz de músicos × instrumentos con edición directa, alta/edición/baja de músicos y correo obligatorio validado |
+| **Plantilla y Usuarios** | Gestión de usuarios y accesos (nombre con espacios permitido, correo obligatorio y roles `bandleader` / `user`) junto con la matriz de músicos × instrumentos |
 | **Instrumentos dinámicos** | Columnas de instrumento ampliables desde la propia matriz; arranca con Piano, Guitarra eléctrica, Guitarra acústica, Bajo, Voz principal y Coro |
-| **Fechas y formación** | Crea eventos con nombre, fecha y hora, elige los puestos necesarios y asigna músicos priorizando a quienes tocan ese instrumento |
-| **Resumen de la banda** | Vista previa de la formación completa o parcial antes de confirmarla |
+| **Fechas, lugar y canciones** | Crea eventos con nombre, fecha, hora, lugar opcional y repertorio de canciones con buscador en tiempo real; asigna usuarios registrados por instrumento y marca confirmaciones (`Pendiente` / `Confirmado` / `No asiste`) |
+| **Suplencias** | Sección «Pendientes de suplencia» cuando un músico no puede asistir: envía solicitud dentro de la app y por correo con botones **Aceptar / Rechazar**, permite reintentar correo si falla o cancelar el instrumento en la fecha |
 | **Convocatorias por correo** | Vista previa de un correo individual por músico (nombre, evento, fecha, hora e instrumento) y envío manual con confirmación |
-| **Modo simulación** | Sin credenciales SMTP los correos se registran en la consola del servidor; con `EMAIL_MODE=smtp` se envían por SMTP |
+| **Modo simulación** | Sin credenciales SMTP los correos se registran en la consola del servidor; con `EMAIL_MODE=smtp` o `brevo` se envían |
+
+### 📅 Agenda (solo lectura)
+- **Vista para toda la banda**: el bandleader ve todas las fechas y cada usuario normal ve únicamente las fechas donde está asignado
+- **Detalle completo**: fecha, hora, lugar, contador de confirmados (`X/Y confirmados`), etiquetas de estado (`Confirmado`, `Pendiente`, `No asiste`, `Cambio`, `Cancelado`) y buscador de canciones con apertura directa en el Visualizador
 
 ### 🔐 Autenticación y Seguridad
-- **Auth basada en JWT** (HS256, expiración configurable)
-- **Hash de contraseñas con bcrypt**
-- **Rutas API protegidas** con inyección de dependencias
+- **Auth basada en JWT** (HS256) con inicio de sesión por nombre de usuario (permite espacios y normalización sin distinguir mayúsculas)
+- **Hash de contraseñas con bcrypt** y control de roles (`bandleader` / `user`)
+- **Rutas API protegidas** con inyección de dependencias (`get_current_user` y `require_bandleader`)
 - **Provisionamiento de admin** mediante variables de entorno
 - **Política CORS** restringida a orígenes configurados
 - **Validación de subida de archivos** (MIME + magic bytes + límites de tamaño)
@@ -71,12 +75,13 @@
 │   │   ├── app/
 │   │   │   ├── core/          # Servicios compartidos (Metronome, Auth guard)
 │   │   │   ├── features/      # Módulos de funcionalidades
+│   │   │   │   ├── agenda/    # Agenda de fechas (solo lectura)
 │   │   │   │   ├── auth/      # Página de login
-│   │   │   │   ├── bands/     # Gestión de Bandas
+│   │   │   │   ├── bands/     # Gestión de Bandas, usuarios y suplencias
 │   │   │   │   ├── daw/       # Componentes y servicios del DAW
 │   │   │   │   ├── home/      # Página de inicio
 │   │   │   │   ├── metronome/ # Página del metrónomo
-│   │   │   │   └── songs/     # Visualizador y Modificar
+│   │   │   │   └── songs/     # Visualizador (6 paneles) y Modificar
 │   │   │   ├── layout/        # Menú, shell
 │   │   │   └── app.routes.ts  # Definición de rutas (lazy-loaded)
 │   │   ├── assets/            # Assets estáticos, scripts integrados
