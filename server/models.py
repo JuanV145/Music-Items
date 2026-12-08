@@ -14,7 +14,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
 )
-from sqlalchemy.sql import func
+from sqlalchemy.sql import false, func
 from database import Base
 from sqlalchemy.orm import relationship
 
@@ -344,7 +344,7 @@ class BandEventAssignment(Base):
     notified_at = Column(DateTime(timezone=True), nullable=True)
     rsvp_status = Column(String(20), nullable=False, default="pending", server_default="pending")
     rsvp_responded_at = Column(DateTime(timezone=True), nullable=True)
-    is_cancelled = Column(Boolean, nullable=False, default=False, server_default="0")
+    is_cancelled = Column(Boolean, nullable=False, default=False, server_default=false())
     replaced_musician_name = Column(String(150), nullable=True)
     substitute_musician_id = Column(Integer, ForeignKey("band_musicians.id"), nullable=True)
     substitute_status = Column(String(20), nullable=True)

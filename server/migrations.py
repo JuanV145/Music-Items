@@ -93,7 +93,7 @@ def migrate_band_schema(engine: Engine) -> None:
             connection.execute(
                 text(
                     "ALTER TABLE band_event_assignments "
-                    "ADD COLUMN is_cancelled BOOLEAN NOT NULL DEFAULT 0"
+                    "ADD COLUMN is_cancelled BOOLEAN NOT NULL DEFAULT FALSE"
                 )
             )
         if "replaced_musician_name" not in columns:
