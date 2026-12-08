@@ -1,11 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { authGuard } from './auth.guard';
+import { AuthService } from './auth.service';
 
 describe('authGuard', () => {
+  let authenticated = false;
+
   beforeEach(() => {
-    localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    authenticated = false;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { isAuthenticated: () => authenticated } },
+      ],
+    });
   });
 
   it('redirects unauthenticated users to login with their return URL', () => {
@@ -17,7 +25,7 @@ describe('authGuard', () => {
   });
 
   it('allows authenticated users through', () => {
-    localStorage.setItem('access_token', 'test-token');
+    authenticated = true;
 
     const result = TestBed.runInInjectionContext(() =>
       authGuard({} as ActivatedRouteSnapshot, { url: '/modificar' } as RouterStateSnapshot),
