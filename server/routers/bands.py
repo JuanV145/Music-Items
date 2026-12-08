@@ -230,13 +230,27 @@ def create_band_musician(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_bandleader),
 ):
-    if _email_in_use(db, str(payload.email)):
+    if payload.user_id is not None:
+        user = db.query(User).filter(User.id == payload.user_id).first()
+        if user is None or not user.is_active:
+            raise HTTPException(status_code=404, detail="Usuario no encontrado o inactivo")
+        email = (user.email or "").strip()
+        if not email:
+            raise HTTPException(status_code=400, detail="El usuario seleccionado no tiene correo")
+        name = user.username
+    else:
+        if not payload.name or not payload.email:
+            raise HTTPException(status_code=400, detail="Debes seleccionar un usuario registrado")
+        name = payload.name
+        email = str(payload.email)
+
+    if _email_in_use(db, email):
         raise HTTPException(status_code=409, detail="Ya existe un músico con ese correo")
 
     instruments = _instruments_for_ids(db, payload.instrument_ids)
     musician = BandMusician(
-        name=payload.name,
-        email=str(payload.email),
+        name=name,
+        email=email,
         instruments=instruments,
     )
     db.add(musician)

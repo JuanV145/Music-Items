@@ -63,6 +63,7 @@ export class BandsComponent implements OnInit, OnDestroy {
   readonly musicianEditingId = signal<number | null>(null);
   readonly musicianName = signal('');
   readonly musicianEmail = signal('');
+  readonly selectedMusicianUserId = signal<number | null>(null);
   readonly musicianInstrumentIds = signal<Set<number>>(new Set());
   readonly musicianFormError = signal('');
   readonly musicianSaving = signal(false);
@@ -124,6 +125,15 @@ export class BandsComponent implements OnInit, OnDestroy {
   readonly totalMatrixChecks = computed(() =>
     this.musicians().reduce((total, musician) => total + musician.instruments.length, 0),
   );
+
+  readonly availableUsersForMusician = computed(() => {
+    const existingEmails = new Set(
+      this.musicians().map((musician) => (musician.email || '').trim().toLowerCase()),
+    );
+    return this.users().filter(
+      (user) => user.is_active && !existingEmails.has((user.email || '').trim().toLowerCase()),
+    );
+  });
 
   readonly draftFormation = computed<FormationSlot[]>(() => {
     const event = this.selectedEvent();
@@ -388,10 +398,14 @@ export class BandsComponent implements OnInit, OnDestroy {
     this.musicianEditingId.set(musician?.id ?? null);
     this.musicianName.set(musician?.name ?? '');
     this.musicianEmail.set(musician?.email ?? '');
+    this.selectedMusicianUserId.set(null);
     this.musicianInstrumentIds.set(
       new Set(musician?.instruments.map((instrument) => instrument.id) ?? []),
     );
     this.musicianFormError.set('');
+    if (!this.users().length && typeof this.bandService.listUsers === 'function') {
+      void this.loadUsers();
+    }
     this.musicianDialogOpen.set(true);
   }
 
@@ -413,37 +427,49 @@ export class BandsComponent implements OnInit, OnDestroy {
     });
   }
 
-  async saveMusician(form: NgForm): Promise<void> {
+  async saveMusician(_form: NgForm): Promise<void> {
     if (this.musicianSaving()) return;
 
-    const name = this.musicianName().trim();
-    const email = this.musicianEmail().trim();
-    if (!name || !email || form.invalid) {
-      this.musicianFormError.set('Indica un nombre y un correo electrónico válido.');
+    const editingId = this.musicianEditingId();
+    const instrumentIds = Array.from(this.musicianInstrumentIds());
+
+    if (editingId === null) {
+      const userId = this.selectedMusicianUserId();
+      const selectedUser = this.availableUsersForMusician().find((u) => u.id === userId) ?? null;
+      if (!selectedUser) {
+        this.musicianFormError.set('Selecciona un usuario registrado de la lista.');
+        return;
+      }
+
+      this.musicianSaving.set(true);
+      this.musicianFormError.set('');
+      try {
+        const created = await this.bandService.createMusician({
+          user_id: selectedUser.id,
+          name: selectedUser.username,
+          email: selectedUser.email,
+          instrument_ids: instrumentIds,
+        });
+        this.musicians.update((musicians) => this.sortMusicians([...musicians, created]));
+        this.showToast(`Músico añadido: ${created.name}`);
+        this.musicianDialogOpen.set(false);
+        await this.refreshEvents();
+      } catch (error) {
+        this.musicianFormError.set(this.errorMessage(error));
+      } finally {
+        this.musicianSaving.set(false);
+      }
       return;
     }
 
     this.musicianSaving.set(true);
     this.musicianFormError.set('');
-
-    const payload = {
-      name,
-      email,
-      instrument_ids: Array.from(this.musicianInstrumentIds()),
-    };
-
     try {
-      const editingId = this.musicianEditingId();
-      if (editingId === null) {
-        const created = await this.bandService.createMusician(payload);
-        this.musicians.update((musicians) => this.sortMusicians([...musicians, created]));
-        this.showToast(`Músico añadido: ${created.name}`);
-      } else {
-        const updated = await this.bandService.updateMusician(editingId, payload);
-        this.replaceMusician(updated);
-        this.showToast(`Músico actualizado: ${updated.name}`);
-      }
-
+      const updated = await this.bandService.updateMusician(editingId, {
+        instrument_ids: instrumentIds,
+      });
+      this.replaceMusician(updated);
+      this.showToast(`Músico actualizado: ${updated.name}`);
       this.musicianDialogOpen.set(false);
       await this.refreshEvents();
     } catch (error) {

@@ -94,8 +94,9 @@ export interface BandNotificationResult extends BandNotificationPreview {
 }
 
 export interface MusicianPayload {
-  name: string;
-  email: string;
+  user_id?: number;
+  name?: string;
+  email?: string;
   instrument_ids: number[];
 }
 

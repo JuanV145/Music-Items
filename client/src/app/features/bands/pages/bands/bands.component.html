@@ -812,32 +812,38 @@
         </header>
 
         <div class="form-grid">
-          <label class="field">
-            <span>Nombre</span>
-            <input
-              name="name"
-              type="text"
-              required
-              maxlength="150"
-              autocomplete="name"
-              placeholder="Nombre del músico"
-              [ngModel]="musicianName()"
-              (ngModelChange)="musicianName.set($event)"
-            />
-          </label>
-          <label class="field">
-            <span>Correo electrónico</span>
-            <input
-              name="email"
-              type="email"
-              required
-              maxlength="255"
-              autocomplete="email"
-              placeholder="nombre@ejemplo.com"
-              [ngModel]="musicianEmail()"
-              (ngModelChange)="musicianEmail.set($event)"
-            />
-          </label>
+          @if (musicianEditingId() === null) {
+            @if (availableUsersForMusician().length) {
+              <label class="field field-wide">
+                <span>Usuario registrado</span>
+                <select
+                  name="musicianUserId"
+                  class="slot-select"
+                  required
+                  [ngModel]="selectedMusicianUserId()"
+                  (ngModelChange)="selectedMusicianUserId.set($event)"
+                >
+                  <option [ngValue]="null">Selecciona un usuario…</option>
+                  @for (user of availableUsersForMusician(); track user.id) {
+                    <option [ngValue]="user.id">
+                      {{ user.username }} · {{ isMissingEmail(user) ? 'Falta correo' : user.email }}
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <p class="form-note field-wide" role="status">
+                No hay usuarios registrados disponibles para añadir.
+              </p>
+            }
+          } @else {
+            <div class="field field-wide">
+              <span>Usuario vinculado</span>
+              <p class="form-note">
+                <strong>{{ musicianName() }}</strong> · {{ musicianEmail() }}
+              </p>
+            </div>
+          }
         </div>
 
         <fieldset class="check-fieldset">

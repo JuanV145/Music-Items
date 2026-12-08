@@ -26,13 +26,16 @@ class BandInstrumentResponse(BaseModel):
 
 
 class BandMusicianCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=150)
-    email: EmailStr
+    user_id: Optional[int] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    email: Optional[EmailStr] = None
     instrument_ids: List[int] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
-    def trim_name(cls, value: str) -> str:
+    def trim_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("El nombre del músico no puede estar vacío")
